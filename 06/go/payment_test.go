@@ -14,16 +14,19 @@ type provider struct {
 	requests  []Request
 }
 
+// Charge はクレジットの依頼を記録し、指定された業務結果または通信失敗を返す。
 func (p *provider) Charge(_ context.Context, request Request) (CreditDecision, error) {
 	p.requests = append(p.requests, request)
 	return p.decision, p.err
 }
 
+// RequestTransfer は銀行への依頼を記録し、指定された受付番号または通信失敗を返す。
 func (p *provider) RequestTransfer(_ context.Context, request Request) (TransferReference, error) {
 	p.requests = append(p.requests, request)
 	return p.reference, p.err
 }
 
+// TestCreditOutcome は業務上の拒否と通信失敗を区別し、成立した場合だけ完了と通知へ進み、再投影では外部処理が動かないことを確かめる。
 func TestCreditOutcome(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
@@ -64,8 +67,11 @@ func TestCreditOutcome(t *testing.T) {
 				}
 				p.CatchUp(w)
 				assertStatus(t, p, request.ID, Completed)
-				if len(notifications) != 0 {
-					t.Fatal("完了の投影と通知は別の一手")
+				rebuilt := NewStatusProjection()
+				rebuilt.CatchUp(w)
+				assertStatus(t, rebuilt, request.ID, Completed)
+				if len(api.requests) != 1 || len(notifications) != 0 {
+					t.Fatal("投影を再構築する間は決済と通知を実行しない")
 				}
 				if err := w.Advance(ctx, request.ID); err != nil {
 					t.Fatal(err)
@@ -89,6 +95,7 @@ func TestCreditOutcome(t *testing.T) {
 	}
 }
 
+// TestBankTransfer は依頼受付と着金が別の事実で、同じ受付番号の着金後に完了できることを確かめる。
 func TestBankTransfer(t *testing.T) {
 	for _, tt := range []struct {
 		name string

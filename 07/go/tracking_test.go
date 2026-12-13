@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// TestTraceAcrossAggregateBoundary は集約単位と相関 ID 単位では履歴の範囲が変わり、追跡投影を再構築できることを確かめる。
 func TestTraceAcrossAggregateBoundary(t *testing.T) {
 	at := time.Date(2030, time.March, 1, 10, 0, 0, 0, time.UTC)
 	id := ProcessID("pay-7")
@@ -51,6 +52,7 @@ func TestTraceAcrossAggregateBoundary(t *testing.T) {
 	assertView(t, rebuilt, id, events)
 }
 
+// TestMissingCorrelationLeavesGap は相関 ID を失った事実でもサーガは進み、相関で読む履歴には欠落することを確かめる。
 func TestMissingCorrelationLeavesGap(t *testing.T) {
 	id := ProcessID("pay-7")
 	first := Message{ID: "e-1", AggregateID: id, Payment: id, Correlation: id, Kind: Accepted, Method: Credit}
@@ -73,6 +75,7 @@ func TestMissingCorrelationLeavesGap(t *testing.T) {
 	}
 }
 
+// TestSagaCancelsOnlyRejectedPayment はカード拒否で対象の支払いだけが終了し、再配信や別手段の事実で進まないことを確かめる。
 func TestSagaCancelsOnlyRejectedPayment(t *testing.T) {
 	saga := NewSaga()
 	saga.On(Message{Payment: "pay-7", Kind: Accepted, Method: Credit})

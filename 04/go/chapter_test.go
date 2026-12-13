@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// TestHelpfulWriteBoundary は評価を文書単位と利用者単位にした場合の競合範囲と、遅れて進む件数投影を確かめる。
 func TestHelpfulWriteBoundary(t *testing.T) {
 	combined := NewDocumentWithHelpful()
 	aliceVersion, bobVersion := combined.Version(), combined.Version()
@@ -57,6 +58,7 @@ func TestHelpfulWriteBoundary(t *testing.T) {
 	}
 }
 
+// TestTransfer は入金失敗後の返金と、返金不要な引き落とし拒否を、各時点の残高と履歴で確かめる。
 func TestTransfer(t *testing.T) {
 	tests := []struct {
 		name          string

@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestConfirmRequiresPendingBooking は対象違いと二重確定が新しい事実を生まないことを確かめる。
 func TestConfirmRequiresPendingBooking(t *testing.T) {
 	id, err := NewBookingID("r-1")
 	if err != nil {

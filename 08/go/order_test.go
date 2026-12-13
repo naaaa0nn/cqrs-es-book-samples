@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// TestDeadlineAndLatePayment は期限ちょうどで一度だけ取消を指示し、その後に出荷しないことを確かめる。
 func TestDeadlineAndLatePayment(t *testing.T) {
 	now := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	id := OrderID{"o-1"}
@@ -30,6 +31,7 @@ func TestDeadlineAndLatePayment(t *testing.T) {
 	}
 }
 
+// TestPaidOrderProjectsAndDoesNotTimeOut は支払済みの注文が時間切れにならず、作成から出荷までが照会に反映されることを確かめる。
 func TestPaidOrderProjectsAndDoesNotTimeOut(t *testing.T) {
 	now := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	created := OrderCreated{OrderID{"o-1"}, Amount{2400}}
@@ -67,6 +69,7 @@ func TestPaidOrderProjectsAndDoesNotTimeOut(t *testing.T) {
 	}
 }
 
+// TestPaymentFailureCompensatesOnlyMatchingOrder は同じ注文の決済失敗だけが在庫解放と失敗通知を起こすことを確かめる。
 func TestPaymentFailureCompensatesOnlyMatchingOrder(t *testing.T) {
 	id := OrderID{"o-1"}
 	process, _, err := Start(OrderCreated{id, Amount{2400}}, func() time.Time { return time.Unix(0, 0) })

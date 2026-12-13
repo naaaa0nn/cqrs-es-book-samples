@@ -1,10 +1,12 @@
 package booking
 
+// Bookings は公式の予約・枠アダプタへのコマンド配送と結果の連携を明示的に進めるユースケース。
 type Bookings struct {
 	reservations *StreamStore[ReservationID, reservationEvent]
 	slots        *StreamStore[SlotID, slotEvent]
 }
 
+// NewBookings は公式のイベントストアに相当する予約・枠それぞれの履歴を用意する。
 func NewBookings() *Bookings {
 	return &Bookings{
 		reservations: newStreamStore[ReservationID, reservationEvent](),
@@ -12,6 +14,7 @@ func NewBookings() *Bookings {
 	}
 }
 
+// CreateSlot は公式 ReservationSlotAggregateAdapter の作成コマンドに当たり、枠の最初の事実を保存する。
 func (b *Bookings) CreateSlot(id SlotID, capacity Capacity) error {
 	if id.value == "" || capacity.seats <= 0 {
 		return ErrInvalidSlot
@@ -19,6 +22,7 @@ func (b *Bookings) CreateSlot(id SlotID, capacity Capacity) error {
 	return b.slots.Append(id, 0, []slotEvent{slotCreated{capacity}})
 }
 
+// Request は公式 ReservationAggregateAdapter の作成コマンドに当たり、申込の事実を予約履歴の先頭に保存する。
 func (b *Bookings) Request(id ReservationID, slot SlotID, organizer Organizer) error {
 	booking, err := Request(id, slot, organizer)
 	if err != nil {
@@ -27,18 +31,22 @@ func (b *Bookings) Request(id ReservationID, slot SlotID, organizer Organizer) e
 	return b.reservations.Append(id, 0, booking.pending)
 }
 
+// Cancel は公式 ReservationAggregateAdapter.handle(CancelReservationCommand) に当たり、取消判断を集約に任せて保存する。
 func (b *Bookings) Cancel(id ReservationID) error {
 	return b.change(id, (*Reservation).Cancel)
 }
 
+// Approve は公式 ReservationAggregateAdapter.handle(ApproveReservationCommand) に当たり、判断で得た承認を保存する。
 func (b *Bookings) Approve(id ReservationID) error {
 	return b.change(id, (*Reservation).Approve)
 }
 
+// Reject は公式 ReservationAggregateAdapter.handle(RejectReservationCommand) に当たり、判断で得た却下を保存する。
 func (b *Bookings) Reject(id ReservationID) error {
 	return b.change(id, (*Reservation).Reject)
 }
 
+// change は Axon の集約リポジトリと作業単位が担う復元・コマンド実行・版つきの保存を明示する。
 func (b *Bookings) change(id ReservationID, command func(*Reservation) error) error {
 	history, version := b.reservations.Load(id)
 	if len(history) == 0 {
@@ -51,12 +59,13 @@ func (b *Bookings) change(id ReservationID, command func(*Reservation) error) er
 	return b.reservations.Append(id, version, booking.pending)
 }
 
+// ClaimResult は公式 SlotClaimSaga が扱う SlotClaimedEvent または SlotClaimFailedEvent に相当する枠確保の結果。
 type ClaimResult struct {
 	id      ReservationID
 	outcome claimOutcome
 }
 
-// Claim は予約枠側だけを変更し、予約側に返す結果を返す。
+// Claim は公式 SlotClaimSaga.on(ReservationRequestedEvent) の枠確保指示に当たり、枠側の事実を保存して結果を返す。
 func (b *Bookings) Claim(id ReservationID) (ClaimResult, error) {
 	history, _ := b.reservations.Load(id)
 	if len(history) == 0 {
@@ -78,7 +87,7 @@ func (b *Bookings) Claim(id ReservationID) (ClaimResult, error) {
 	return ClaimResult{id, outcome}, nil
 }
 
-// ResolveClaim は予約を進め、取消が先に成立していれば確保を補償する。
+// ResolveClaim は公式 SlotClaimSaga.on の確保・失敗の経路に当たり、予約を進めるか、先行した取消を検知して席を返す。
 func (b *Bookings) ResolveClaim(result ClaimResult) error {
 	return b.change(result.id, func(booking *Reservation) error {
 		if booking.status == cancelled && result.outcome == claimed {
@@ -99,7 +108,7 @@ func (b *Bookings) ResolveClaim(result ClaimResult) error {
 	})
 }
 
-// ReleaseClosed は取消・却下に反応して枠を返す。
+// ReleaseClosed は公式 ReservationCancellationHandler.on に当たり、取消・却下に反応して席を返す。
 func (b *Bookings) ReleaseClosed(id ReservationID) error {
 	history, _ := b.reservations.Load(id)
 	if len(history) == 0 {
@@ -112,6 +121,7 @@ func (b *Bookings) ReleaseClosed(id ReservationID) error {
 	return b.release(booking.slot, id)
 }
 
+// release は公式 ReservationSlotAggregateAdapter.handle(ReleaseSlotCommand) に当たり、枠を復元して解放の判断と追記を行う。
 func (b *Bookings) release(id SlotID, reservation ReservationID) error {
 	history, version := b.slots.Load(id)
 	if len(history) == 0 {
@@ -122,16 +132,19 @@ func (b *Bookings) release(id SlotID, reservation ReservationID) error {
 	return b.slots.Append(id, version, slot.pending)
 }
 
+// ReservationView は公式 ReservationView に当たり、予約一覧の表示に必要な主催者と状態を持つ。
 type ReservationView struct {
 	Organizer Organizer
 	Status    Status
 }
 
+// Projection は公式 ReservationProjection に当たり、確定した事実から照会用の値を作る。
 type Projection struct {
 	reservations map[ReservationID]ReservationView
 	remaining    map[SlotID]Capacity
 }
 
+// NewProjection は公式 ReservationProjection が使う予約一覧と残席の照会ストアを用意する。
 func NewProjection() *Projection {
 	return &Projection{
 		reservations: make(map[ReservationID]ReservationView),
@@ -139,6 +152,7 @@ func NewProjection() *Projection {
 	}
 }
 
+// RefreshReservation は公式 ReservationProjection.on の予約側更新に当たり、現在の予約状態を履歴から一覧に写す。
 func (p *Projection) RefreshReservation(b *Bookings, id ReservationID) error {
 	history, _ := b.reservations.Load(id)
 	if len(history) == 0 {
@@ -148,6 +162,7 @@ func (p *Projection) RefreshReservation(b *Bookings, id ReservationID) error {
 	return nil
 }
 
+// RefreshSlot は公式 ReservationProjection.on の枠側更新に当たり、定員と確保者を履歴から求めて空きを表示する。
 func (p *Projection) RefreshSlot(b *Bookings, id SlotID) error {
 	history, _ := b.slots.Load(id)
 	if len(history) == 0 {

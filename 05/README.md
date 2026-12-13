@@ -50,7 +50,18 @@ flowchart TB
     class V done
 ```
 
-Go 演習では、席を確保できたケースを取り出し、`Request` と `Booking.Confirm` で申込と確定を試す。第9章の【公式】`Reservation.acceptRequest` と `Reservation.approve`、【独自例】`Bookings.ResolveClaim` と `Bookings.Approve` は、枠確保済みへの遷移と承認を別々に持つ。 [第9章の教材](../reservation/README.md)
+### 演習の答えを第9章の実装で探す
+
+Go 演習は席を確保済みと仮定して確定を試す。第9章では枠を確保した事実の受理と、その後の承認を別々に扱う。
+
+| 設計の答え 【独自例】 | 第9章の実装 【公式】 | 第9章の Go 版 【独自例】 |
+| --- | --- | --- |
+| 申込のコマンドから事実を作る | [`Reservation.request`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/reservation/Reservation.java#L16-L24) が `ReservationRequestedEvent` を返す | [`Bookings.Request`](../reservation/go/booking.go) |
+| 最後の席を枠の集約で守る | [`ReservationSlot.claimSlot`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/slot/ReservationSlot.java#L39-L48) が確保か満席かを決める | [`Slot.Claim`](../reservation/go/slot.go) |
+| 確保結果から次のコマンドを決める | [`SlotClaimSaga.on`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/application/saga/SlotClaimSaga.java#L53-L71) が予約の受理・失敗や枠解放につなぐ | [`Bookings.ResolveClaim`](../reservation/go/booking.go) |
+| 枠確保済みの予約を承認する | [`Reservation.acceptRequest` と `approve`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/reservation/Reservation.java#L31-L46) が段階を分ける | [`Bookings.ResolveClaim` と `Approve`](../reservation/go/booking.go) |
+| 取消から席の解放を指示する | [`ReservationCancellationHandler.on`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/application/ReservationCancellationHandler.java#L22-L33) が解放コマンドを送る | [`Bookings.ReleaseClosed`](../reservation/go/booking.go) |
+| 事実から空き状況と予約一覧を作る | [`ReservationProjection.on`](../reservation/src/main/java/org/example/cqrsesbooksamples/chapter09/_01/projection/ReservationProjection.java#L31-L59) が二種類の行を更新する | [`Projection.RefreshSlot` と `RefreshReservation`](../reservation/go/booking.go) |
 
 ## 5. Axon の自動処理と Go の明示処理の対応表
 

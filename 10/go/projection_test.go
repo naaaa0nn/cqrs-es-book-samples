@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestTenantRoutingAndAggregateSegmentationAreIndependent は同じテナントのコマンドが同じ配送キーになり、別の文書の投影を並列処理できることを確かめる。
 func TestTenantRoutingAndAggregateSegmentationAreIndependent(t *testing.T) {
 	a, b := DocumentID{"doc-a"}, DocumentID{"doc-b"}
 	tenant := TenantID{"tenant-1"}
@@ -58,6 +59,7 @@ func TestTenantRoutingAndAggregateSegmentationAreIndependent(t *testing.T) {
 	}
 }
 
+// TestBatchCoalescesWritesAndRetriesFromSamePosition は文書ごとの更新集約と、連番が欠けた場合に行と位置が進まないことを確かめる。
 func TestBatchCoalescesWritesAndRetriesFromSamePosition(t *testing.T) {
 	doc := DocumentID{"doc-a"}
 	projection := NewProjection(RootSegment())

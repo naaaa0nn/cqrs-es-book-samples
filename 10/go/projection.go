@@ -6,6 +6,7 @@ import (
 	"maps"
 )
 
+// EventKind は公式の文書作成・評価追加・評価取消の三つのイベント型を模型で識別する。
 type EventKind struct{ name string }
 
 var (
@@ -14,27 +15,36 @@ var (
 	helpfulUnmarked = EventKind{"参考になったを取り消した"}
 )
 
+// Sequence は一つの文書で作成から更新への順序を確かめる連番。公式 OrderEventOrderingTest の検査に対応する。
 type Sequence int
+
+// Position は入力全体のどこまで読んだかを表す。公式のプロセッサが保存するトークンに当たる。
 type Position int
+
+// Count は公式 DocumentView の helpfulCount に当たる照会用の合計。
 type Count int
 
+// Event は公式 BatchingDocumentViewProjection.on が受ける文書の事実を、順序検査用の連番とともに運ぶ。
 type Event struct {
 	Document DocumentID
 	Sequence Sequence
 	Kind     EventKind
 }
 
+// DocumentView は公式 DocumentView に当たり、評価の合計と反映した文書内連番を持つ。
 type DocumentView struct {
 	Helpful      Count
 	LastSequence Sequence
 }
 
+// Projection は公式 BatchingDocumentViewProjection の行とプロセッサの再開位置を、担当ごとに持つ模型。
 type Projection struct {
 	segment  Segment
 	position Position
 	rows     map[DocumentID]DocumentView
 }
 
+// NewProjection は公式のプロセッサの担当に対応する、空の照会行と再開位置を用意する。
 func NewProjection(segment Segment) *Projection {
 	return &Projection{segment: segment, rows: make(map[DocumentID]DocumentView)}
 }
@@ -46,7 +56,7 @@ var (
 	ErrNegativeCount = errors.New("参考になった数が負になりました")
 )
 
-// ApplyBatch は全入力位置を進め、担当セグメントの行更新をまとめて確定する。
+// ApplyBatch は公式 BatchingDocumentViewProjection.addPending と flush に対応し、担当の行と再開位置を一緒に確定する。
 func (p *Projection) ApplyBatch(from Position, events []Event) (int, error) {
 	if from != p.position {
 		return 0, ErrPosition

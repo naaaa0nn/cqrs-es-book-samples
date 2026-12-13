@@ -34,6 +34,7 @@ func claim(t *testing.T, b *Bookings, id ReservationID) ClaimResult {
 	return result
 }
 
+// TestCancelReplayAndProjection は取消の復元、二重取消の拒否、予約一覧と残席が別々に進むことを確かめる。
 func TestCancelReplayAndProjection(t *testing.T) {
 	b := setup(t)
 	claimResult := claim(t, b, first)
@@ -58,9 +59,13 @@ func TestCancelReplayAndProjection(t *testing.T) {
 	if _, version := b.reservations.Load(first); version != 4 {
 		t.Fatalf("二重取消後の版 = %d", version)
 	}
-	must(t, b.ReleaseClosed(first))
-	must(t, b.ReleaseClosed(first))
 	must(t, view.RefreshReservation(b, first))
+	must(t, view.RefreshSlot(b, room))
+	if view.reservations[first].Status != cancelled || view.remaining[room] != (Capacity{0}) {
+		t.Fatalf("枠を返す前の投影 = %+v", view)
+	}
+	must(t, b.ReleaseClosed(first))
+	must(t, b.ReleaseClosed(first))
 	must(t, view.RefreshSlot(b, room))
 	if view.reservations[first] != (ReservationView{host, cancelled}) || view.remaining[room] != (Capacity{1}) {
 		t.Fatalf("取消と解放の投影 = %+v", view)
@@ -70,6 +75,7 @@ func TestCancelReplayAndProjection(t *testing.T) {
 	}
 }
 
+// TestLateClaimIsCompensated は取消が受理に先行した場合に、遅れて届いた確保結果から席を一度だけ返すことを確かめる。
 func TestLateClaimIsCompensated(t *testing.T) {
 	b := setup(t)
 	result := claim(t, b, first)
@@ -86,6 +92,7 @@ func TestLateClaimIsCompensated(t *testing.T) {
 	}
 }
 
+// TestFullAndReject は満席時に失敗を投影し、枠確保済みの予約を却下すると空きが戻ることを確かめる。
 func TestFullAndReject(t *testing.T) {
 	b := setup(t)
 	must(t, b.ResolveClaim(claim(t, b, first)))
@@ -105,6 +112,7 @@ func TestFullAndReject(t *testing.T) {
 	}
 }
 
+// TestConcurrentCancelConflicts は同じ予約の同じ期待版から判断した二つの取消が、片方だけ保存されることを確かめる。
 func TestConcurrentCancelConflicts(t *testing.T) {
 	b := setup(t)
 	must(t, b.ResolveClaim(claim(t, b, first)))
@@ -125,6 +133,7 @@ func TestConcurrentCancelConflicts(t *testing.T) {
 	}
 }
 
+// TestConcurrentClaimsConflictOnLastSeat は最後の一席を読んだ二つの確保の片方が競合し、再読込後は満席になることを確かめる。
 func TestConcurrentClaimsConflictOnLastSeat(t *testing.T) {
 	b := setup(t)
 	history, version := b.slots.Load(room)
@@ -171,6 +180,7 @@ func assertOneConflict(t *testing.T, left, right func() error) {
 	t.Fatalf("並行保存 = %v, %v", firstResult, secondResult)
 }
 
+// TestCurrentRowRestoresWithoutAudit は状態保存で監査記録なしに現在行から復元し、古い期待版の取消を拒むことを確かめる。
 func TestCurrentRowRestoresWithoutAudit(t *testing.T) {
 	row := CurrentRow{status: approved, version: 3}
 	must(t, row.Cancel(3))

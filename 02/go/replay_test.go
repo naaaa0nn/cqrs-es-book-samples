@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestCurrentRuleWouldBreakReplay は現行ルールを反映に入れると、当時は認められた履歴の復元が止まることを確かめる。
 func TestCurrentRuleWouldBreakReplay(t *testing.T) {
 	history := []Event{
 		{Kind: UserCreated, UserID: "u-1", Name: "ミナ"},
@@ -41,6 +42,7 @@ func TestCurrentRuleWouldBreakReplay(t *testing.T) {
 	}
 }
 
+// TestStateStoreLoadsCurrentRowWithNoCreationEvent は作成イベントがなくても現在行を読んで判断と保存ができることを確かめる。
 func TestStateStoreLoadsCurrentRowWithNoCreationEvent(t *testing.T) {
 	store := NewStateStore(CurrentUser{ID: "u-1", Name: "ミナ", Version: 7})
 	if err := store.Delete("u-1"); err != nil {

@@ -22,6 +22,7 @@ func newStore(t *testing.T) *users.Store {
 	return store
 }
 
+// TestDeleteThroughUseCase はユースケースから削除でき、二重削除を拒否し、投影からも消えることを確かめる。
 func TestDeleteThroughUseCase(t *testing.T) {
 	store := newStore(t)
 	if err := application.Delete(store, "u-1"); err != nil {
@@ -43,6 +44,7 @@ func TestDeleteThroughUseCase(t *testing.T) {
 	}
 }
 
+// TestConcurrentUpdatesOnlyOneAppends は同じ版から並行して判断した操作のうち、一方だけが追記できることを確かめる。
 func TestConcurrentUpdatesOnlyOneAppends(t *testing.T) {
 	store := newStore(t)
 	a, err := store.Load("u-1")

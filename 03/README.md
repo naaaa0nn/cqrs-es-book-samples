@@ -104,7 +104,136 @@
 - `splitSegment` は分割完了を非同期の結果で返す。`_45` の管理 API はその結果で応答を決める。
 - `@Revision` を使うとシリアライズ型に版を付与できる。どの版をどの形式に変えるかは upcaster に書く。`_35/serializer` の個人情報に付ける注釈は独自のもの。暗号化と復号は、注釈を読む独自の `FieldEncryptingSerializer` と暗号化エンジンが担う。
 
-## 4. 実際の値で追う
+## 4. 公式コードを読む
+
+### リセットは対象プロセッサを止めてから行う
+
+【公式】[ProjectionAdminController.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_41/ProjectionAdminController.java#L26-L40)
+
+~~~java
+    @PostMapping("/reset/{processingGroup}/to-position")
+    public ResponseEntity<String> resetProcessorToPosition(
+            @PathVariable String processingGroup,
+            @RequestParam long position) {
+        return config.eventProcessor(processingGroup, StreamingEventProcessor.class)
+            .map(processor -> {
+                processor.shutDown();
+                processor.resetTokens(streamableMessageSource ->
+                    GapAwareTrackingToken.newInstance(position, Collections.emptyList()));
+                processor.start();
+                return ResponseEntity.ok("Processor " + processingGroup +
+                    " has been reset to position " + position);
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+~~~
+
+| 行 | 再生を始める条件 |
+| --- | --- |
+| 26–31、39 | グループ名を受けてストリーミングプロセッサを引き、見つからなければ404を返す。対象の投影を選んでから操作する。 |
+| 32–35 | 停止し、指定の位置と空の欠番リストでトークンを再設定して起動する。位置は `GapAwareTrackingToken` の値であり、集約内の連番や Go の配列添字とは別物。 |
+| 36–38 | 応答は、リセットを終えて起動を呼び出したことを示す。投影が追いつくのはプロセッサが再びイベントを処理した後。 |
+
+【独自例】[`Processor.Reset` と `Step`](go/processor.go) は位置と投影を空にし、呼び手の操作で先頭から読み直す。`_41` の管理メソッドに投影テーブルを消去する処理は見当たらない。公式の投影側の初期化は [第2章の `@ResetHandler`](../02/src/main/java/org/example/cqrsesbooksamples/chapter02/_73/UserProjection.java) で追える。
+
+### セグメント分割は指定した担当範囲に対して行う
+
+【公式】[SegmentManagementController.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_45/SegmentManagementController.java#L25-L41)
+
+~~~java
+    @PostMapping("/{processingGroup}/split/{segmentId}")
+    public CompletableFuture<ResponseEntity<String>> splitSegment(
+            @PathVariable String processingGroup,
+            @PathVariable int segmentId) {
+
+        return config.eventProcessor(processingGroup, StreamingEventProcessor.class)
+            .map(processor -> processor.splitSegment(segmentId)
+                .thenApply(success ->
+                    success
+                        ? ResponseEntity.ok("Segment " + segmentId + " has been split")
+                        : ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                            .body("Failed to split segment " + segmentId)
+                ))
+            .orElse(CompletableFuture.completedFuture(
+                ResponseEntity.notFound().build()
+            ));
+    }
+~~~
+
+| 行 | 作業分担への影響 |
+| --- | --- |
+| 25–30 | プロセッサ名とセグメント番号で、分割する担当範囲を指定する。 |
+| 31–37 | 分割はプロセッサが担い、非同期の結果を待って応答する。管理メソッドにはイベントの再配分や位置更新の実装はない。 |
+| 38–41 | プロセッサが見つからないときは404を返す。分割に失敗した応答とは区別する。 |
+
+【独自例】[`Processor.Split`](go/processor.go) は全セグメントを倍にし、子に親の位置を引き継がせる。例えば親が次に読む添字が1なら子も1から読む。子が0から読めば、すでに集計した商品の数量を二重に足す。
+
+### 失敗したイベントを再配信し、成功後に次へ進む
+
+【公式】[TokenAdvanceOnSuccessTest.java](src/test/java/org/example/cqrsesbooksamples/chapter03/_68/TokenAdvanceOnSuccessTest.java#L27-L40)
+
+~~~java
+    @Test
+    void 処理が失敗した場合はトークンが進まず同じイベントから再開される() {
+        eventGateway.publish(new UserRegisteredEvent("user-1", "John"));
+
+        // 2回失敗したあと、3回目の配信で成功する（同じイベントが再配信されている）
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
+            assertThat(projection.processedUserIds()).containsExactly("user-1"));
+        assertThat(projection.attempts()).isGreaterThanOrEqualTo(3);
+
+        // 成功してトークンが進んだあとは、同じイベントが再処理されない
+        eventGateway.publish(new UserRegisteredEvent("user-2", "Jane"));
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
+            assertThat(projection.processedUserIds()).containsExactly("user-1", "user-2"));
+    }
+~~~
+
+| 行 | 処理位置について検証すること |
+| --- | --- |
+| 27–34 | 一度発行した `user-1` のイベントが複数回試行され、成功の記録は1件になる。トークンの値を直接比較する代わりに、同じイベントの再配信を観察する。 |
+| 36–39 | 次の `user-2` を発行し、成功の記録が2人それぞれ1件になるのを確認する。 |
+
+【独自例】[`Processor.Step`](go/processor.go) と [`TestFailureLeavesTokenAtSameEvent`](go/operations_test.go) では、位置1のイベントが失敗すると個数も位置も変わらず、次も位置1から試す。公式テストのような自動再試行と途中からの成功は扱わず、位置が進まない条件を直接検査する。
+
+### 履歴にある暗号文は鍵がない時点で復号できなくなる
+
+【公式】[KeyVault.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_35/KeyVault.java#L58-L79)
+
+~~~java
+    public static String decrypt(String keyReference, String encoded) {
+        SecretKey key = requireKey(keyReference);
+        try {
+            byte[] combined = Base64.getDecoder().decode(encoded);
+            byte[] iv = new byte[IV_LENGTH_BYTES];
+            System.arraycopy(combined, 0, iv, 0, IV_LENGTH_BYTES);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+            byte[] plain = cipher.doFinal(combined, IV_LENGTH_BYTES, combined.length - IV_LENGTH_BYTES);
+            return new String(plain, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new IllegalStateException("復号に失敗しました", e);
+        }
+    }
+
+    private static SecretKey requireKey(String keyReference) {
+        SecretKey key = KEYS.get(keyReference);
+        if (key == null) {
+            throw new IllegalStateException("鍵が存在しません: " + keyReference);
+        }
+        return key;
+    }
+~~~
+
+| 行 | 履歴を残したまま読める範囲を変える処理 |
+| --- | --- |
+| 58–59、73–79 | 最初に鍵を参照する。[`deleteKey`](src/main/java/org/example/cqrsesbooksamples/chapter03/_35/KeyVault.java#L37-L39) が鍵を取り除くとここで失敗し、保存された暗号文の中身に進めない。 |
+| 60–67 | 鍵があれば、保存値をデコードし、保存時に付けた IV と暗号文を使って平文を得る。 |
+| 68–71 | 暗号処理などの失敗を読み出しエラーとして扱う。 |
+
+【独自例】[`Vault.ReadName` と `Erase`](go/crypto.go) が復号と鍵消去に対応する。イベントは削除せず、同じ暗号文を渡した際の戻り値が名前から `ErrKeyMissing` に変わることを [テスト](go/operations_test.go) で確かめる。
+
+## 5. 実際の値で追う
 
 ### セグメントを分けても処理済みの位置を引き継ぐ
 
@@ -126,7 +255,19 @@
 | 鍵を消去 | `KeyVault.deleteKey` | `Erase("s-1")` が鍵を取り除く。イベントにある `s-1` と暗号文は残る。 |
 | 読み直す | `KeyVault.decrypt` の鍵取得と `CryptographicEraseTest` | `ReadName` は `ErrKeyMissing`。別の鍵を持つ `s-2` の名前は読める。 |
 
-## 5. Axon の自動処理と Go の明示処理の対応表
+### 何を残して、どこから作り直すか
+
+【公式】スナップショットは集約の復元を短くする。`_01` はイベント件数でスナップショットを作る条件を決める。投影を一から作る場合は表示用の全履歴が必要なので、スナップショットを作っても投影の読み直し位置は変わらない。`_04` のように別の投影を並べて作れば、既存の投影を読ませながら移行できる。 [スナップショットの設定](src/main/java/org/example/cqrsesbooksamples/chapter03/_01/AxonConfig.java)、[新旧投影のテスト](src/test/java/org/example/cqrsesbooksamples/chapter03/_04/BlueGreenProjectionTest.java)
+
+【公式】旧形式のイベントを今のコードで読めるようにする処理が upcast。`_30` の V1→V2 は型名とリビジョン1を条件に選び、ペイロードをそのまま渡してリビジョン2を付ける。モデルに新しい項目が必要なら、その値を履歴から導けるかも変換の設計に含める。 [`canUpcast` と `doUpcast`](src/main/java/org/example/cqrsesbooksamples/chapter03/_30/UserRegisteredEventUpcasterV1ToV2.java#L18-L31)
+
+### 処理位置と読み取り結果を一緒に確定する
+
+【公式】`_63` のテストは、処理後に読み取り行があり、トークンも進むことを待って確かめる。この検査は成功時の両方の結果を観察する。永続化する場合は、位置だけ進んで行が失われる事故を防ぐため、読み取りモデルとトークンを同じトランザクションに含める。 [`TokenAndReadModelUpdateTest`](src/test/java/org/example/cqrsesbooksamples/chapter03/_63/TokenAndReadModelUpdateTest.java#L33-L47)
+
+【公式】投影が加算型の場合は、再配信の扱いが結果を変える。`_66` はイベント ID の記録で同じイベントの二重加算を防ぐ。処理不能な事実を何度試しても進まない場合は、`_61` のように処理できなかったものを隔離して扱う設計がある。 [べき等の加算](src/main/java/org/example/cqrsesbooksamples/chapter03/_66/IdempotentOrderSummaryProjection.java)、[隔離の検査](src/test/java/org/example/cqrsesbooksamples/chapter03/_61/DeadLetterQueueIntegrationTest.java)
+
+## 6. Axon の自動処理と Go の明示処理の対応表
 
 | 【公式】Axon が設定に従って行う処理 | 【独自例】Go が明示する処理 |
 | --- | --- |
@@ -135,13 +276,13 @@
 | リセット API で記録位置を変え、プロセッサを再始動できる | `Reset` が先頭位置と空の投影を用意し、呼び手が `Step` で再生する |
 | 登録したシリアライザーを呼び出す。個人情報の扱いは実装が持つ | `Register` と `ReadName` が暗号化と復号の入口になり、`Erase` が鍵を取り除く |
 
-## 6. Go 実装の解説
+## 7. Go 実装の解説
 
 【独自例】[`Processor`](go/processor.go) は商品ごとの加算を例にする。同じ入荷の二重計上が数字に出るため、分割時の位置の引き継ぎと再構築前の投影消去を検査できる。位置を進める条件は、担当外の行を読み飛ばしたか、担当する行の処理が成功したかのどちらか。[`TestSplitAndReplay` と `TestFailureLeavesTokenAtSameEvent`](go/operations_test.go)
 
 【独自例】[`Vault`](go/crypto.go) は主体ごとに鍵を持つ。 `Registered` には復号に必要な nonce と暗号文の連結、および平文の主体 ID が残る。鍵のない状態と、暗号文を読める状態の違いを一つのテストで検査する。[`TestErasingOneKeyLeavesHistoryAndOtherSubjectReadable`](go/operations_test.go)
 
-## 7. 動かし方
+## 8. 動かし方
 
 リポジトリのルートで実行する。
 
@@ -149,7 +290,7 @@
 go test ./03/...
 ~~~
 
-## 8. 失敗例と試す問い
+## 9. 失敗例と試す問い
 
 - 【独自例】処理前に位置を進めるよう書き換えると、失敗後の再実行で次のイベントを処理してしまう。 `TestFailureLeavesTokenAtSameEvent` は位置と数量の両方でこれを検出する。
 - 【独自例】`TestErasingOneKeyLeavesHistoryAndOtherSubjectReadable` は鍵を消した後の復号エラーと、他の主体の読み出しに影響がないことを確かめる。
@@ -158,13 +299,13 @@ go test ./03/...
 2. `Reset` で投影の消去を省いた場合、商品2の数量はいくつになるか。
 3. 投影が名前の平文をコピーしていたら、鍵を消したときに何が残るか。鍵と一緒にどの保存先の扱いを決める必要があるか。
 
-## 9. 簡略化と限界
+## 10. 簡略化と限界
 
 【独自例】`Processor` は単一実行者で動き、停止中に全セグメントを倍にする模型。永続トークン、DB トランザクション、個々のセグメントの結合や所有権の移転、欠番を扱うトークンは省いた。実運用では、クラッシュの後もリードモデルと位置の整合性が保てる永続化と、再試行や隔離の方針が要る。加算する投影を既存の状態に重ねて再生するなら、処理済み ID の記録などで二重計上を防ぐ。
 
 【独自例】`Vault` はメモリの鍵参照を外す。テストの乱数は固定しており、運用で同じ乱数を使うと暗号化の安全性が損なわれる。実運用では安全な乱数と鍵管理を用い、鍵の複製・バックアップ・メモリ上の残存、平文の投影やログ、平文の主体 ID による再識別を扱う必要がある。Go のマップから消す操作はメモリの消去や個人情報の完全な消去を保証しない。
 
-## 10. 抜けの点検
+## 11. 抜けの点検
 
 | 範囲 | 単位 | 扱い |
 | --- | --- | --- |
@@ -178,4 +319,4 @@ go test ./03/...
 | `src/test` | `_58`、`_59`、`_60`、`_61`、`_63`、`_64`、`_65`、`_66`、`_67`、`_68` | 第2節の失敗時の進捗と投影の重複 |
 | リソース | `src/main/resources`、`src/test/resources`、`snippets` | 第2節の設定と SQL |
 
-Go で具体化した範囲は `_35`、`_41`、`_45`、`_63`、`_68`。スナップショット、保存先の移行、イベント形式の変換と個人情報の別管理は別の仕組みを必要とするため、公式リンクで扱う。スループット調整、分散所有権、再試行の設定や隔離、シリアライザーとの統合も公式リンクで扱う。Go の模型は処理位置を見失う条件と、鍵の有無が読み出しを変える条件に絞った。
+第4節は `_35`、`_41`、`_45`、`_68` を原文から読み、第5節は `_01`、`_04`、`_30`、`_61`、`_63`、`_66` も扱う。Go で具体化した範囲は `_35`、`_41`、`_45`、`_63`、`_68` のうち、処理位置と鍵の有無によって結果が変わる部分。保存先の移行、分散所有権、負荷調整は稼働中の構成に依存するため地図の参照に留めた。スナップショット、upcast、個人情報の別管理、再試行や隔離、シリアライザーとの統合は別の仕組みを必要とするため公式コードで扱う。

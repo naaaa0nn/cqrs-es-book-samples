@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// TestPlaceStoresOrderAndMessage はイベントの JSON と、注文と配送待ちの記録が一緒に確定することを確かめる。
 func TestPlaceStoresOrderAndMessage(t *testing.T) {
 	store := NewStore()
 	at := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)

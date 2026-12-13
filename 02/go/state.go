@@ -1,6 +1,6 @@
 package users
 
-// CurrentUser は状態保存の例で、業務データを現在行から復元する。
+// CurrentUser は現在行から復元する状態保存の例。公式 _02 の UserAggregate がイベント列から復元する状態と比較する。
 type CurrentUser struct {
 	ID      string
 	Name    string
@@ -8,16 +8,18 @@ type CurrentUser struct {
 	Version int
 }
 
+// StateStore は現在行を復元元とし、イベントを別に記録する独自例。公式 _02 の履歴への追記と比較する。
 type StateStore struct {
 	rows   map[string]CurrentUser
 	events []Event
 }
 
-// NewStateStore は既存の現在行を持つ、単一実行者向けの模型を作る。
+// NewStateStore は既存の現在行で初期化する。公式 _02 の作成イベントによる初期化と比較する。
 func NewStateStore(row CurrentUser) *StateStore {
 	return &StateStore{rows: map[string]CurrentUser{row.ID: row}}
 }
 
+// Load は現在行から判断の材料を得る。公式 _02 では Axon が UserAggregate.on に履歴を渡して材料を復元する。
 func (s *StateStore) Load(id string) (CurrentUser, error) {
 	row, found := s.rows[id]
 	if !found {
@@ -26,7 +28,7 @@ func (s *StateStore) Load(id string) (CurrentUser, error) {
 	return row, nil
 }
 
-// Delete は現在行を読み、判断後に上書き保存し、通知や監査向けの事実を別に記録する。
+// Delete は現在行を読んで判断し、行を上書きして事実を記録する。公式 _02 の UserAggregate.handle が削除イベントを追記対象にする経路と比較する。
 func (s *StateStore) Delete(id string) error {
 	row, err := s.Load(id)
 	if err != nil {

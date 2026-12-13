@@ -57,7 +57,169 @@
 - 新規イベントを `AggregateLifecycle.apply(event)` に渡すと、Axon は集約に適用して保存対象にする。復元では引数なしコンストラクタから始め、ストアに保存されたイベントを順に `@EventSourcingHandler` に渡す。作成イベントの `on` で識別子をセットする。
 - `@EventHandler` はイベントを受ける投影や通知の入口。 `@ProcessingGroup` はプロセッサへ割り当てるハンドラのまとまりを決める。 `@QueryHandler` は読み取り要求を受け、投影済みのデータを返す。
 
-## 4. 実際の値で追う
+## 4. 公式コードを読む
+
+### 集約が削除を判断し、イベントが状態を変える
+
+【公式】[UserAggregate.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_02/UserAggregate.java#L62-L89)
+
+~~~java
+    @CommandHandler
+    public void handle(DeleteUserCommand command) {
+        // すでに削除済みの場合
+        if (this.deleted) {
+            // 要件によって例外を投げるか、成功として扱うか決める
+            return;
+        }
+
+        // 削除イベントを生成して適用
+        var event = new UserDeletedEvent(command.userId());
+        AggregateLifecycle.apply(event);
+    }
+
+    @EventSourcingHandler
+    public void on(UserCreatedEvent event) {
+        this.userId = event.userId();  // イベントからユーザIDを取得して状態を更新
+    }
+
+    @EventSourcingHandler
+    public void on(UserUpdatedEvent event) {
+        // 特に何も更新する必要がない場合は空のメソッドでもOK
+    }
+
+
+    @EventSourcingHandler
+    public void on(UserDeletedEvent event) {
+        this.deleted = true;  // 削除フラグをtrueに設定
+    }
+~~~
+
+| 行 | 集約の役割 |
+| --- | --- |
+| 62–68 | 削除済みかどうかを判断する。再削除はそのまま戻るため、2件目の削除イベントは起きない。 |
+| 70–73 | 通った判断を `UserDeletedEvent` にする。`AggregateLifecycle.apply` が、型に対応する反映処理を呼び、保存対象にする。 |
+| 75–83 | 作成から ID を復元する。更新イベントの名前やメールは、以後の判断に使わないので集約に保持しない。 |
+| 86–89 | 削除という事実を `deleted` に写す。履歴を読み直した場合も同じ反映で削除済みを復元する。 |
+
+【独自例】[`User.Delete`、`raise`、`apply`](go/user.go) がこの順に対応する。Go の再削除は `ErrDeleted` を返す。イベントを追加しない点は共通する。
+
+### ドメインの判断と反映を、Axon に依存しない型に置く
+
+【公式】[User.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_19/User.java#L19-L48)
+
+~~~java
+    public UserUpdatedEvent update(String name, String email) {
+        // 削除済みのユーザは更新できない
+        if (deleted) {
+            throw new IllegalStateException("Cannot update deleted user");
+        }
+
+        // 更新イベントを生成して返却
+        return new UserUpdatedEvent(userId, name, email);
+    }
+
+    // ユーザ削除メソッド
+    public UserDeletedEvent delete() {
+        return new UserDeletedEvent(userId);
+    }
+
+    // イベントの適用（静的メソッド - 新規作成用）
+    public static User applyEvent(UserCreatedEvent event) {
+        return new User(event.userId(), false);
+    }
+
+    // イベント適用（インスタンスメソッド）
+
+    public User applyEvent(UserEvent event) {
+        return switch (event) {
+            case UserCreatedEvent userCreatedEvent -> applyEvent(userCreatedEvent);
+            case UserUpdatedEvent _ -> this; // 現状、更新イベントのデータは活用していないのでそのまま返却する
+            case UserDeletedEvent _ -> new User(userId, true);  // 削除イベントの場合は削除フラグをtrueにした新しいインスタンスを返す
+            default -> throw new IllegalStateException("Unexpected event: " + event);
+        };
+    }
+~~~
+
+| 行 | ドメインの役割 |
+| --- | --- |
+| 19–27 | 削除済みなら更新を拒否し、通ったときだけ更新イベントを返す。ここでは状態の代入もイベントの保存も行わない。 |
+| 29–32 | `delete` は削除イベントを返す。この例のメソッドには再削除の検査がない。 |
+| 34–37、41–47 | 作成なら ID と未削除で初期化し、更新なら同じ値を返す。削除時はフラグを立てた新しい `User` を返す。ここでの `record` は ID とフラグを持つ不変の値として読めばよい。 |
+
+【独自例】[`User.Rename` と `User.Delete`](go/user.go) が判断を持ち、同じ型の `apply` が反映を持つ。Go は新しい値を返す代わりに、その操作でロードした集約を書き換える。
+
+### 接続口は発生時と復元時に同じドメインの反映を使う
+
+【公式】[UserAggregateAdapter.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_19/UserAggregateAdapter.java#L54-L72)
+
+~~~java
+    @CommandHandler
+    public void handle(DeleteUserCommand command) {
+        AggregateLifecycle.apply(user.delete());
+    }
+
+    @EventSourcingHandler
+    public void on(UserEvent event) {
+        if (user != null) {
+            // 既存のユーザに対するイベント適用
+            user = user.applyEvent(event);
+        } else {
+            // 新規ユーザ作成の場合
+            if (event instanceof UserCreatedEvent userCreated) {
+                user = User.applyEvent(userCreated);
+            } else {
+                throw new IllegalArgumentException("Event is not a UserCreatedEvent");
+            }
+        }
+    }
+~~~
+
+| 行 | Axon との接続口の役割 |
+| --- | --- |
+| 54–57 | コマンド側は `user.delete()` にイベントを作らせ、Axon に渡す。ここで `user` の値を直接更新する必要はない。 |
+| 59–63 | Axon から事実を受け、反映結果で保持している `User` を差し替える。この入口は新規イベントと復元で共通する。 |
+| 64–71 | 空の状態からは作成イベントを使って初期化する。先頭が別のイベントなら履歴を解釈できない。 |
+
+【公式】3つのサンプルで、Axon への接続とドメインの決まりの置き場所がどう変わるかを追う。
+
+| サンプル | 何が変わり、なぜ分けるか |
+| --- | --- |
+| `_02` | 1つの `UserAggregate` に判断、反映、Axon の注釈がそろう。CRUD の書き込みを同じクラスで追える。 |
+| `_19` | `User` が判断と反映を持ち、`UserAggregateAdapter` がコマンドとイベントを中継する。これで判断と反映を Axon の起動と切り離して呼べる。 |
+| `_45` | 「削除済み（旧 2.45）」と記された断片に、接続口が先頭の作成イベントと後続を振り分ける形が残る。この断片のドメインは作成と更新を扱い、接続口にはコマンドハンドラがない。分離が復元にも及ぶことを読める。 [`UserAggregateAdapter.on`](src/main/java/org/example/cqrsesbooksamples/chapter02/_45/UserAggregateAdapter.java#L6-L24)、[`User.applyEvent`](src/main/java/org/example/cqrsesbooksamples/chapter02/_45/User.java#L17-L29) |
+
+【独自例】Go の [`application.Delete`](go/application/delete.go) がコマンドを届け、[`Store.Load`](go/store.go) と [`Rehydrate`](go/user.go) が履歴を集約の反映に届ける。新規イベントを受け渡して保存待ちにする部分は集約内の `raise`。フレームワーク非依存の `User` を中心に、ユースケースとリポジトリが別々の入口を受け持つ。
+
+### 投影は再生しても歓迎通知は再送しない
+
+【公式】[UserProjection.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_75/UserProjection.java#L21-L34)
+
+~~~java
+    @EventHandler
+    public void on(UserRegisteredEvent event, ReplayStatus replayStatus) {
+        var model = new UserReadModel(
+            event.userId(),
+            event.name(),
+            event.email()
+        );
+        repository.save(model);
+
+        // リプレイ中は外部通知をスキップ
+        if (!replayStatus.isReplay()) {
+            notificationService.sendWelcomeEmail(event.email());
+        }
+    }
+~~~
+
+| 行 | 投影と副作用の扱い |
+| --- | --- |
+| 21–22 | プロセッサが登録イベントと、その配信が再生中かを示す `ReplayStatus` を渡す。集約の復元とは別の入口。 |
+| 23–28 | 配信の種類に関係なく読み取り行を保存する。再生中にもこれを行うので投影を作り直せる。 |
+| 30–33 | 通常配信だけで歓迎通知を送る。再生の判定は通常配信の再試行に対する重複排除とは別の問題。 |
+
+【独自例】[`Project`](go/store.go) が対応するのは読み取り結果を作る部分。通知を持たないため、再生中の通知抑止は公式コードで確かめる。処理位置を持つ読み取り側は[第3章の `Processor.Step`](../03/go/processor.go) で試せる。
+
+## 5. 実際の値で追う
 
 | 手順 | 【公式】`_02` の呼び出し | 【独自例】Go の呼び出しと値 |
 | --- | --- | --- |
@@ -70,7 +232,15 @@
 
 この表の Go の版は適用済み件数で、空なら0、最初の事実を適用すると1。 `_17` の Axon の集約内連番は最初が0。ここでの期待版は読み込んだ時点のイベント件数を表す。
 
-## 5. Axon の自動処理と Go の明示処理の対応表
+### 書き込み完了と投影完了は別の時点になる
+
+【公式】`_02` の CRUD テストは `sendAndWait` で改名コマンドの完了を待った後、検索で新しい名前が読めるまで待つ。コマンドの完了直後は、プロセッサが未処理なら古い名前が返りうる。集約内の連番は一人分の履歴を並べ、プロセッサのトークンは複数の集約にまたがるストリームのどこまで読んだかを示す。 [CRUD テスト](src/test/java/org/example/cqrsesbooksamples/chapter02/_02/UserCrudIntegrationTest.java#L45-L77)、[連番のテスト](src/test/java/org/example/cqrsesbooksamples/chapter02/_17/EventStoreSequenceIntegrationTest.java)
+
+【独自例】`u-1` の改名が確定し、ストア全体の位置42にイベントが追加されたとする。投影が位置41まで処理した時点の検索結果は「ミナ」。処理位置が42まで進むと「レナ」になる。一方、Go の `Project(store.Events("u-1"))` は保存済みの2件をその場で読むため、即座に「レナ」になる。
+
+【公式】`_73` は投影を空にして再構築し、`_76` は通知とは別のプロセッサを対象にリセットする。`_75` のように同じハンドラで投影と通知を扱う構成では、再生中も投影を更新しつつ通知だけ抑える。 [再構築](src/main/java/org/example/cqrsesbooksamples/chapter02/_73/UserProjection.java)、[リセットの対象](src/main/java/org/example/cqrsesbooksamples/chapter02/_76/ProjectionManagementService.java)
+
+## 6. Axon の自動処理と Go の明示処理の対応表
 
 | 【公式】Axon 4 系の手順 | 【独自例】Go の明示処理 |
 | --- | --- |
@@ -80,7 +250,7 @@
 | イベントソーシング用のリポジトリがイベント保存を扱う。DDL には集約内連番の一意制約がある | `Store.Save` が期待版とストア側の件数の一致を確認し、未保存イベントを追記する |
 | プロセッサが `@EventHandler` にイベントを渡し、クエリは投影済みの行を読む | `Project` を保存済みの列に実行し、検索結果をその場で組み立てる |
 
-## 6. Go 実装の解説
+## 7. Go 実装の解説
 
 ### ユースケースが呼ぶ集約のメソッドは一つでよい
 
@@ -117,7 +287,7 @@ sequenceDiagram
 
 【独自例】[`StateStore`](go/state.go) は作成イベントがない既存の現在行からでも削除を判断できる。[`TestStateStoreLoadsCurrentRowWithNoCreationEvent`](go/replay_test.go) は仮の版7の行を読み、削除後の版8を検査する。
 
-## 7. 動かし方
+## 8. 動かし方
 
 リポジトリのルートで実行する。
 
@@ -125,7 +295,7 @@ sequenceDiagram
 go test ./02/...
 ~~~
 
-## 8. 失敗例と試す問い
+## 9. 失敗例と試す問い
 
 - 【独自例】過去に1文字名の「凛」が認められた履歴は、現在の2文字以上ルールの下でも復元できる。現行の検証を組み込んだ壊れた `apply` は2件目で止まる。[`TestCurrentRuleWouldBreakReplay`](go/replay_test.go)
 - 【独自例】`TestDeleteThroughUseCase` は2回目の削除の拒否を確かめる。`TestConcurrentUpdatesOnlyOneAppends` では、改名と削除の両方が版1から判断に成功し、先に保存した側だけが版2に進む。後から保存した側は期待版1に対する実際の版2を検出し、`ErrConflict` になる。 [削除と並行保存のテスト](go/user_test.go)
@@ -133,15 +303,16 @@ go test ./02/...
 1. `apply` の `UserDeleted` でフラグを立てなかったら、二回目の削除で何が保存されるか。
 2. 同時更新の失敗側をやり直すとき、版だけ更新して追記する場合と、再ロードして判断する場合とで、削除が先に保存されていたケースはどう変わるか。
 3. 名前を変更した事実をイベントから消したとき、集約の判断と検索結果にはどんな違いが出るか。
+4. 第3章の `Processor` でイベントを追記した直後と `Step` の後を比べる。改名なら、読み取り側が古い名前を返すのはどちらの時点か。
 
-## 9. 簡略化と限界
+## 10. 簡略化と限界
 
 【独自例】単一プロセスのメモリに履歴を置き、集約のインスタンスは操作ごとに取得する。永続ストアでは、書き手が複数プロセスにいても期待版の照合と追記が一体となる仕組みが要る。競合後に再試行する場合は、最新の列から復元してコマンドを判断し直す。
 
 `Project` は一人分の列を毎回すべて読む。永続化した非同期の投影では、処理位置、再生に伴う副作用、重複実行、読み取りの遅延を扱う。状態保存の模型は単一実行者を前提とし、現在行とイベント記録を DB で確定する処理は扱わない。
 
-## 10. 抜けの点検
+## 11. 抜けの点検
 
 - `src/main` の `_01`、`_02`、`_06`、`_07`、`_09`、`_13`、`_14`、`_19`、`_21`、`_34`、`_36`、`_37`、`_39`、`_45`、`_54`、`_60`、`_61`、`_62/defaults`、`_62/named`、`_68`、`_71`、`_72`、`_73`、`_75`、`_76`、`_79`、`_80`、`_81` は第2節。 `_62` は二つの設定例に分けた。 `config` と `src/main/resources` は起動補助として同節に参照を載せた。
 - `src/test` の `_01`、`_02`、`_06`、`_07`、`_09`、`_13`、`_14`、`_17`、`_19`、`_21`、`_34`、`_36`、`_37`、`_39`、`_45`、`_54`、`_55`、`_60`、`_61`、`_62`、`_63`、`_68`、`_71`、`_72`、`_73`、`_75`、`_76`、`_79`、`_80`、`_81`、および `snippets` の DDL は第2節。
-- Go で再現した中心は `_02` と `_19` の役割分担。HTTP と Spring の起動条件、通知、処理グループの構成は公式リンクで確認できる。セグメントと再構築の実験は[第3章](../03/README.md)で扱う。
+- 第4節は `_02`、`_19`、`_45` の集約と `_75` の再生を扱う。第5節は `_02`、`_17`、`_73`、`_76` を使って履歴と投影の位置を区別する。他の単位は第2節の地図で扱う。HTTP と Spring の起動条件、作成ポリシーの設定差、処理グループへの割り当てや通知の配送は、判断・反映・復元を追う Go の模型から省いた。セグメントと再構築の実験は[第3章](../03/README.md)で扱う。

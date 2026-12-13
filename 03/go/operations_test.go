@@ -20,6 +20,7 @@ func drain(t *testing.T, processor *Processor, segment int) {
 	}
 }
 
+// TestSplitAndReplay は分割後も処理位置を引き継ぎ、先頭からの再生でも同じ投影ができることを確かめる。
 func TestSplitAndReplay(t *testing.T) {
 	p := NewProcessor()
 	p.Append(StockAdded{ProductID: 2, Quantity: 5})
@@ -47,6 +48,7 @@ func TestSplitAndReplay(t *testing.T) {
 	}
 }
 
+// TestFailureLeavesTokenAtSameEvent は投影が失敗したイベントを飛び越さず、数量も変えないことを確かめる。
 func TestFailureLeavesTokenAtSameEvent(t *testing.T) {
 	p := NewProcessor()
 	p.Append(StockAdded{ProductID: 2, Quantity: 5})
@@ -65,6 +67,7 @@ func TestFailureLeavesTokenAtSameEvent(t *testing.T) {
 	}
 }
 
+// TestErasingOneKeyLeavesHistoryAndOtherSubjectReadable は鍵消去後も暗号文が残り、別の主体の情報を読めることを確かめる。
 func TestErasingOneKeyLeavesHistoryAndOtherSubjectReadable(t *testing.T) {
 	// 乱数の代わりにテスト専用の固定バイトを渡す。
 	random := append(bytes.Repeat([]byte{1}, 44), bytes.Repeat([]byte{2}, 44)...)

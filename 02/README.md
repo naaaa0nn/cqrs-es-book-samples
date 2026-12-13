@@ -54,7 +54,7 @@
 【公式】依存は Axon **4.13.1**。[`@Aggregate` と `@AggregateIdentifier` の例](src/main/java/org/example/cqrsesbooksamples/chapter02/_01/UserAggregate.java)、[バージョン設定](../build.gradle.kts#L38-L44) を参照。
 
 - `@CommandHandler` のコンストラクタは集約を作成する入口。既存集約を操作するコマンドでは、`@TargetAggregateIdentifier` の値を使って Axon が対象を探し、対応するメソッドへ渡す。`_09` は作成条件を `@CreationPolicy` で指定する別例。
-- 新規イベントを `AggregateLifecycle.apply(event)` に渡すと、Axon は集約に適用して保存対象にする。復元では引数なしコンストラクタから始め、ストアに保存されたイベントを順に `@EventSourcingHandler` に渡す。作成イベントの `on` で識別子をセットする。
+- 作成用コンストラクタは新規イベントを `AggregateLifecycle.apply(event)` に渡す。`@EventSourcingHandler` を付けた作成イベントの `on` は識別子をセットする。集約には引数なしコンストラクタもある。Axon 内部での復元時の呼び出し順と追記のタイミングはサンプルから確認できない。
 - `@EventHandler` はイベントを受ける投影や通知の入口。 `@ProcessingGroup` はプロセッサへ割り当てるハンドラのまとまりを決める。 `@QueryHandler` は読み取り要求を受け、投影済みのデータを返す。
 
 ## 4. 公式コードを読む
@@ -188,7 +188,7 @@
 | `_19` | `User` が判断と反映を持ち、`UserAggregateAdapter` がコマンドとイベントを中継する。これで判断と反映を Axon の起動と切り離して呼べる。 |
 | `_45` | 「削除済み（旧 2.45）」と記された断片に、接続口が先頭の作成イベントと後続を振り分ける形が残る。この断片のドメインは作成と更新を扱い、接続口にはコマンドハンドラがない。分離が復元にも及ぶことを読める。 [`UserAggregateAdapter.on`](src/main/java/org/example/cqrsesbooksamples/chapter02/_45/UserAggregateAdapter.java#L6-L24)、[`User.applyEvent`](src/main/java/org/example/cqrsesbooksamples/chapter02/_45/User.java#L17-L29) |
 
-【独自例】Go の [`application.Delete`](go/application/delete.go) がコマンドを届け、[`Store.Load`](go/store.go) と [`Rehydrate`](go/user.go) が履歴を集約の反映に届ける。新規イベントを受け渡して保存待ちにする部分は集約内の `raise`。フレームワーク非依存の `User` を中心に、ユースケースとリポジトリが別々の入口を受け持つ。
+【独自例】Go の [`application.Delete`](go/application/delete.go) がコマンドを届け、[`Store.Load`](go/store.go) と [`Rehydrate`](go/user.go) が履歴を集約の反映に届ける。新規イベントを受け渡して未保存イベントの列に追加する部分は集約内の `raise`。フレームワーク非依存の `User` を中心に、ユースケースとリポジトリが別々の入口を受け持つ。
 
 ### 投影は再生しても歓迎通知は再送しない
 
@@ -224,7 +224,7 @@
 | 手順 | 【公式】`_02` の呼び出し | 【独自例】Go の呼び出しと値 |
 | --- | --- | --- |
 | 作成 | `UserAggregate(CreateUserCommand)` が入力を確認し、採番して `UserCreatedEvent` を適用する。 | `CreateUser("u-1", "ミナ")` が `UserCreated` を起こす。版は1、期待版は0。 `Store.Save` が最初の1件を追記する。 |
-| 復元 | `on(UserCreatedEvent)` が識別子を設定する。 | `Store.Load("u-1")` が `Rehydrate` を呼び、`apply` で ID を設定する。版は1、保存待ちは空。 |
+| 復元 | `on(UserCreatedEvent)` が識別子を設定する。 | `Store.Load("u-1")` が `Rehydrate` を呼び、`apply` で ID を設定する。版は1、未保存イベントの列は空。 |
 | 改名 | `handle(UpdateUserCommand)` が削除済みか調べ、`UserUpdatedEvent` を適用する。 | `Rename("レナ")` が `UserRenamed` を起こす。集約に名前は保持せず、版は2になる。 `Save` の期待版は1。 |
 | 検索 | `UserProjection.on(UserUpdatedEvent)` が読み取り行を更新し、`UserQueryHandler.handle` が返す。 | `Project(store.Events("u-1"))` が `("レナ", true)` を返す。 |
 | 削除 | `handle(DeleteUserCommand)` が `UserDeletedEvent` を適用する。集約は削除済みにし、投影は行を消す。 | `application.Delete(store, "u-1")` で `UserDeleted` を追記する。期待版は2、保存後の版は3。 `Project` は `("", false)` を返す。 |
@@ -270,11 +270,11 @@ sequenceDiagram
     end
 ~~~
 
-【独自例】**コマンドとイベントのハンドラを分けても、この Go 実装では凝集性は下がらない。** [削除ユースケース](go/application/delete.go) が呼ぶ集約の公開メソッドは `Delete` 一つ。判断が通れば、同じ `User` 型の `raise` が `apply` を呼び、未保存イベントを積む。操作と反映を別のパッケージに置くと、呼び出し側が順序や組み合わせを知る必要が生まれる。この例では反映を集約に閉じ込めている。[`User` と `Rehydrate`](go/user.go)
+【独自例】**コマンドとイベントのハンドラを分けても、この Go 実装では凝集性は下がらない。** [削除ユースケース](go/application/delete.go) が呼ぶ集約の公開メソッドは `Delete` 一つ。判断が通れば、同じ `User` 型の `raise` が `apply` を呼び、未保存イベントを積む。判断と反映を呼び出し側が個別に組み立てる形では、呼び出し側が順序や組み合わせを知る必要がある。この例では反映を集約の操作に閉じ込めている。[`User` と `Rehydrate`](go/user.go)
 
 `apply` を呼ぶのは `raise` と `Rehydrate` の二か所。復元時には、すでに起きた事実を状態に写す。現行のコマンドルールで過去の事実を拒否すると、正しく記録した履歴を読めなくなる。イベント型や ID が合わない列は、状態を復元できないので `Rehydrate` がエラーを返す。
 
-削除済みかどうかを判断するために、集約に `deleted` を持つ。名前はその判断にも改名の入力チェックにも使わないので、イベントと読み取り側に持つ。`Store.Save` は期待版の照合と追記を同じロック内で行い、追記に成功した場合に保存待ちを空にする。[`Store` と `Project`](go/store.go)
+削除済みかどうかを判断するために、集約に `deleted` を持つ。名前はその判断にも改名の入力チェックにも使わないので、イベントと読み取り側に持つ。`Store.Save` は期待版の照合と追記を同じロック内で行い、追記に成功した場合に未保存イベントの列を空にする。[`Store` と `Project`](go/store.go)
 
 ### 現在行から復元する場合に変わること
 
@@ -283,7 +283,7 @@ sequenceDiagram
 | 書き込みの基準 | `StateStore.Load` が現在行を返し、`Delete` は削除フラグと版を上書きする | `Store.Load` が保存済みの列を読み、`Rehydrate` で状態を作る |
 | 保存の形 | 現在行を更新し、削除イベントを別途記録する | 集約の保存はイベント追記で行う |
 | 履歴と監査 | 個別に記録した変更までたどれる。現在行と変更記録を同時に確定する必要がある | 過去の変更を列からたどれる。監査で必要な理由や実行主体は別途設計する |
-| 投影 | 現在行を検索できる。イベントを使って再構築できる範囲は記録内容に依存する | 検索に必要な事実をイベント列に残せば、その列から読み取りモデルを再構築できる |
+| 照会 | 現在行を直接検索できる。別の照会モデルをイベントから再構築できる範囲は記録内容に依存する | 検索に必要な事実をイベント列に残せば、その列から読み取りモデルを再構築できる |
 
 【独自例】[`StateStore`](go/state.go) は作成イベントがない既存の現在行からでも削除を判断できる。[`TestStateStoreLoadsCurrentRowWithNoCreationEvent`](go/replay_test.go) は仮の版7の行を読み、削除後の版8を検査する。
 

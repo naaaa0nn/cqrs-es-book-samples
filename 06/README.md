@@ -1,5 +1,7 @@
 # 第6章の公式サンプルを Go で読む
 
+Java の全文：[第6章の完成形](完成形/README.md)
+
 ## 1. この章の核心【公式】
 
 - 支払いの受付、外部 API の応答、支払いの完了は別の事実として記録できる。着金待ちの銀行振込では違いが目に見える。[PaymentsController.post](src/main/java/org/example/cqrsesbooksamples/chapter06/_01/PaymentsController.java)、[BankTransferCompleteHandler.on](src/main/java/org/example/cqrsesbooksamples/chapter06/_01/BankTransferCompleteHandler.java)。
@@ -46,6 +48,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter06/_01/PaymentProcessAggregateAdapter.java#L50-L67)
 
+全文：[PaymentProcessAggregateAdapter.java](完成形/支払いの受付と結果照会/PaymentProcessAggregateAdapter.java)
+
 ```java
     @CommandHandler
     public void handle(CompletePaymentProcessCommand command) {
@@ -79,6 +83,8 @@
 ### API の応答を、その後の判断に使える事実へ変える【公式】
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter06/_09/CreditService.java#L43-L68)
+
+全文：[CreditService.java](完成形/呼び出し中のカード決済再試行/CreditService.java)
 
 ```java
     @CommandHandler
@@ -125,6 +131,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter06/_10/CreditRetrySchedulingHandler.java#L27-L44)
 
+全文：[CreditRetrySchedulingHandler.java](完成形/失敗イベントからの再試行予約/CreditRetrySchedulingHandler.java)
+
 ```java
     @DisallowReplay
     @EventHandler
@@ -158,6 +166,8 @@
 ### クライアントが見る確定結果を、照会側で待つ【公式】
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter06/_24/PaymentPollingController.java#L35-L52)
+
+全文：[PaymentPollingController.java](完成形/支払いの受付と結果照会/PaymentPollingController.java)
 
 ```java
     public Mono<PaymentResult> requestPaymentSyncPolling(@RequestBody PaymentRequest request) {

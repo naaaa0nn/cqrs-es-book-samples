@@ -1,5 +1,7 @@
 # 第10章のサンプルを Go で読む
 
+Java の全文：[第10章の完成形](完成形/README.md)
+
 処理を並列化する前に、順序を守るキーを決める。投影をまとめて書く場合は、行と再開位置が一緒に進む形にする。
 
 ## 1. この章の核心 【公式】
@@ -8,6 +10,8 @@
 - 同じ集約内で作成から更新への順序が必要でも、異なる集約間のイベントに同じ順序保証を期待できない。
 - セグメントを分割すると、同じ順序制御単位を一か所に保ったまま、別の単位を並列に扱える。
 - 同じ投影行への増減をバッチ内で集約すると、書き込み回数を減らせる。失敗時には投影とトークンを一緒に巻き戻す。
+
+[同じ集約と別の集約のイベント順序の全文](完成形/同じ集約と別の集約のイベント順序/)で、注文内の順序と注文・決済間の順序を読み比べられます。
 
 ## 2. 公式サンプルの地図 【公式】
 
@@ -39,6 +43,8 @@
 
 [TenantAwareRoutingStrategy.java の 12–20 行](src/main/java/org/example/cqrsesbooksamples/chapter10/_08/TenantAwareRoutingStrategy.java#L12-L20)
 
+全文：[TenantAwareRoutingStrategy.java](完成形/テナント別のコマンド配送/TenantAwareRoutingStrategy.java)
+
 ```java
 private final RoutingStrategy fallback = AnnotationRoutingStrategy.defaultStrategy();
 
@@ -61,6 +67,8 @@ public String getRoutingKey(CommandMessage<?> command) {
 ### セグメントは同じ順序制御キーを同じ担当に割り当てる
 
 [SegmentMaskFormulaTest.java の 16–28 行](src/test/java/org/example/cqrsesbooksamples/chapter10/_09/SegmentMaskFormulaTest.java#L16-L28)
+
+全文：[SegmentMaskFormulaTest.java](src/test/java/org/example/cqrsesbooksamples/chapter10/_09/SegmentMaskFormulaTest.java)。完成形では分割・統合の操作を読みます。このテストは順序キーを振り分ける式を検査します。
 
 ```java
 @Test
@@ -88,6 +96,8 @@ void 識別子はハッシュ値とマスクの論理積でセグメントへ振
 ### バッチの増減は文書ごとに合算してコミット前に書く
 
 [BatchingDocumentViewProjection.java の 30–59 行](src/main/java/org/example/cqrsesbooksamples/chapter10/_11/BatchingDocumentViewProjection.java#L30-L59)
+
+全文：[BatchingDocumentViewProjection.java](完成形/文書ごとの増減をまとめる投影/BatchingDocumentViewProjection.java)
 
 ```java
 @EventHandler

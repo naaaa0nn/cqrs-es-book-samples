@@ -1,5 +1,7 @@
 # 第2章 集約の判断、イベントからの復元、投影（サンプルからの推定）
 
+Java の全文：[第2章の完成形](完成形/README.md)
+
 ## 1. この章の核心
 
 - 【公式】更新や削除を受け付けるかはコマンドのハンドラで決める。変更が決まると、起きたことをイベントにする。
@@ -63,6 +65,8 @@
 
 【公式】[UserAggregate.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_02/UserAggregate.java#L62-L89)
 
+全文：[UserAggregate.java](完成形/ユーザの登録・更新・削除と照会/UserAggregate.java)
+
 ~~~java
     @CommandHandler
     public void handle(DeleteUserCommand command) {
@@ -106,6 +110,8 @@
 ### ドメインの判断と反映を、Axon に依存しない型に置く
 
 【公式】[User.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_19/User.java#L19-L48)
+
+全文：[User.java](完成形/集約とAxonの接続口/User.java)
 
 ~~~java
     public UserUpdatedEvent update(String name, String email) {
@@ -152,6 +158,8 @@
 
 【公式】[UserAggregateAdapter.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_19/UserAggregateAdapter.java#L54-L72)
 
+全文：[UserAggregateAdapter.java](完成形/集約とAxonの接続口/UserAggregateAdapter.java)
+
 ~~~java
     @CommandHandler
     public void handle(DeleteUserCommand command) {
@@ -193,6 +201,8 @@
 ### 投影は再生しても歓迎通知は再送しない
 
 【公式】[UserProjection.java](src/main/java/org/example/cqrsesbooksamples/chapter02/_75/UserProjection.java#L21-L34)
+
+全文：[UserProjection.java](完成形/再生中の通知抑止/UserProjection.java)
 
 ~~~java
     @EventHandler

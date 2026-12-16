@@ -1,5 +1,7 @@
 # 第8章のサンプルを Go で読む
 
+Java の全文：[第8章の完成形](完成形/README.md)
+
 決済・出荷の結果が別々に届く注文処理では、届いた事実から次の依頼を決める。Go の模型では、期限前に支払われた場合と、期限処理後に支払結果が届いた場合を比較する。
 
 ## 1. この章の核心 【公式】
@@ -8,6 +10,8 @@
 - ポリシーは事実を受けて次のコマンドを送る。複数の結果を待つサーガは、注文IDで関連づけ、支払済みかを覚える。
 - 期限切れなら注文取消、決済失敗なら在庫解放と通知を指示する。
 - 決済アダプタは依頼を外部形式に翻訳し、注文サマリは事実から照会用の列を更新する。
+
+[在庫集約の判断と反映の全文](完成形/在庫集約の判断と反映/)と、[外部決済への翻訳の全文](完成形/外部決済への翻訳/)を読めます。
 
 ## 2. 公式サンプルの地図 【公式】
 
@@ -42,6 +46,8 @@
 
 [OrderFulfillmentPolicy.java の 8–17 行](src/main/java/org/example/cqrsesbooksamples/chapter08/_07/OrderFulfillmentPolicy.java#L8-L17)
 
+全文：[OrderFulfillmentPolicy.java](完成形/事実ごとに次を決めるポリシー/OrderFulfillmentPolicy.java)
+
 ```java
 public record OrderFulfillmentPolicy(CommandGateway commandGateway) {
     @EventHandler
@@ -68,6 +74,8 @@ public record OrderFulfillmentPolicy(CommandGateway commandGateway) {
 ### サーガは、注文ごとに決済結果と期限を突き合わせる
 
 [OrderProcessSaga.java の 31–48 行](src/main/java/org/example/cqrsesbooksamples/chapter08/_11/OrderProcessSaga.java#L31-L48)
+
+全文：[OrderProcessSaga.java](完成形/決済と期限を待つサーガ/OrderProcessSaga.java)
 
 ```java
 @StartSaga
@@ -99,6 +107,8 @@ public void on(OrderShippedEvent event) {
 
 [OrderProcessSaga.java の 50–64 行](src/main/java/org/example/cqrsesbooksamples/chapter08/_11/OrderProcessSaga.java#L50-L64)
 
+全文：[OrderProcessSaga.java](完成形/決済と期限を待つサーガ/OrderProcessSaga.java)
+
 ```java
 @SagaEventHandler(associationProperty = "orderId")
 public void on(PaymentFailedEvent event) {
@@ -127,6 +137,8 @@ public void on(OrderPaymentDeadlineExpired event) {
 ### 投影は、注文の事実を照会用の列に写す
 
 [OrderSummaryProjection.java の 14–33 行](src/main/java/org/example/cqrsesbooksamples/chapter08/_15/OrderSummaryProjection.java#L14-L33)
+
+全文：[OrderSummaryProjection.java](完成形/注文概要への投影/OrderSummaryProjection.java)
 
 ```java
 @EventHandler

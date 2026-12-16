@@ -1,5 +1,7 @@
 # 第1章 イベントの表現と Outbox（サンプルからの推定）
 
+Java の全文：[第1章の完成形](完成形/README.md)
+
 ## 1. この章の核心
 
 - 【公式】イベントは過去の事実を表すデータで、型、発生時刻、その事実に固有の値を持つ。
@@ -22,6 +24,8 @@
 ### 入荷と出荷を同じ形のイベントとして渡す
 
 【公式】[EventDataRepresentationTest.java](src/test/java/org/example/cqrsesbooksamples/chapter01/_01/EventDataRepresentationTest.java#L28-L43)
+
+全文：[EventDataRepresentationTest.java](完成形/イベントの表現/EventDataRepresentationTest.java)
 
 ~~~java
         var stocked = new EventData(
@@ -55,6 +59,8 @@
 ### 注文と配送待ちの行を一緒に確定する
 
 【公式】[OutboxPatternTest.java](src/test/java/org/example/cqrsesbooksamples/chapter01/_02/OutboxPatternTest.java#L26-L45)
+
+全文：[OutboxPatternTest.java](完成形/注文とOutboxの同時確定/OutboxPatternTest.java)
 
 ~~~java
             // BEGIN TRANSACTION 〜 COMMIT: 注文とOutboxメッセージを同時に保存する

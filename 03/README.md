@@ -1,5 +1,7 @@
 # 第3章 イベントストアと投影の運用（サンプルからの推定）
 
+Java の全文：[第3章の完成形](完成形/README.md)
+
 ## 1. この章の核心
 
 - 【公式】集約読み込みを短くするスナップショットと、読み取りモデルを作り直すためのトークンのリセットは、目的も効く範囲も異なる。
@@ -110,6 +112,8 @@
 
 【公式】[ProjectionAdminController.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_41/ProjectionAdminController.java#L26-L40)
 
+全文：[ProjectionAdminController.java](完成形/投影を指定位置から再生/ProjectionAdminController.java)
+
 ~~~java
     @PostMapping("/reset/{processingGroup}/to-position")
     public ResponseEntity<String> resetProcessorToPosition(
@@ -139,6 +143,8 @@
 ### セグメント分割は指定した担当範囲に対して行う
 
 【公式】[SegmentManagementController.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_45/SegmentManagementController.java#L25-L41)
+
+全文：[SegmentManagementController.java](完成形/セグメントの分割・統合・解放/SegmentManagementController.java)
 
 ~~~java
     @PostMapping("/{processingGroup}/split/{segmentId}")
@@ -172,6 +178,8 @@
 
 【公式】[TokenAdvanceOnSuccessTest.java](src/test/java/org/example/cqrsesbooksamples/chapter03/_68/TokenAdvanceOnSuccessTest.java#L27-L40)
 
+全文：[TokenAdvanceOnSuccessTest.java](完成形/失敗したイベントの再試行/TokenAdvanceOnSuccessTest.java)
+
 ~~~java
     @Test
     void 処理が失敗した場合はトークンが進まず同じイベントから再開される() {
@@ -199,6 +207,8 @@
 ### 履歴にある暗号文は鍵がない時点で復号できなくなる
 
 【公式】[KeyVault.java](src/main/java/org/example/cqrsesbooksamples/chapter03/_35/KeyVault.java#L58-L79)
+
+全文：[KeyVault.java](完成形/個人情報の暗号化と鍵の消去/KeyVault.java)
 
 ~~~java
     public static String decrypt(String keyReference, String encoded) {

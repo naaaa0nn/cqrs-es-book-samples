@@ -1,5 +1,7 @@
 # 第7章の公式サンプルを Go で読む
 
+Java の全文：[第7章の完成形](完成形/README.md)
+
 ## 1. この章の核心【公式】
 
 - [第6章](../06/README.md)の照会は、受付・完了・拒否から結果を返す。第7章には、カード承認や振込依頼の途中経過を見せ、一件の支払いについて発信元をまたいで散らばる事実を追跡する例がある。[PaymentProcessStatusProjection.on](src/main/java/org/example/cqrsesbooksamples/chapter07/_01/PaymentProcessStatusProjection.java)、[PaymentProcessTrackingProjection.on](src/main/java/org/example/cqrsesbooksamples/chapter07/_09/PaymentProcessTrackingProjection.java)。
@@ -8,6 +10,8 @@
 - 注文から支払いを起動する契約には、注文側のイベントを購読する例、支払い側の API を呼ぶ例、支払い依頼のメッセージを受ける例がある。契約の置き場所によって、片方の変更がもう片方へ伝わる範囲が変わる。[PaymentEventHandler.on](src/main/java/org/example/cqrsesbooksamples/chapter07/_18/PaymentEventHandler.java)、[PaymentController.createPayment](src/main/java/org/example/cqrsesbooksamples/chapter07/_19/PaymentController.java)、[PaymentMessageListener.handlePaymentRequest](src/main/java/org/example/cqrsesbooksamples/chapter07/_20/PaymentMessageListener.java)。
 
 ここで扱う範囲はリポジトリの公式サンプルである。書籍本文の記述は未確認。
+
+[支払いの途中経過を照会する全文](完成形/支払いの途中経過を照会/)と、[注文から支払いを起動する三つの契約の全文](完成形/注文から支払いを起動する契約/)を読めます。
 
 ## 2. 公式サンプルの地図【公式】
 
@@ -55,6 +59,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter07/_06/PaymentProcessAggregateAdapter.java#L25-L45)
 
+全文：[PaymentProcessAggregateAdapter.java](完成形/保存済みイベントの照会/PaymentProcessAggregateAdapter.java)
+
 ```java
     @CommandHandler
     public PaymentProcessAggregateAdapter(StartPaymentCommand command) {
@@ -93,6 +99,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter07/_10/PaymentProcessTrackingProjection.java#L24-L43)
 
+全文：[PaymentProcessTrackingProjection.java](完成形/相関IDによる汎用追跡/PaymentProcessTrackingProjection.java)
+
 ```java
     @EventHandler
     public <T> void onPaymentEvent(T event, EventMessage<T> message) {
@@ -130,6 +138,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter07/_13/PaymentProcessEventStoreQuery.java#L22-L43)
 
+全文：[PaymentProcessEventStoreQuery.java](完成形/保存済みイベントの照会/PaymentProcessEventStoreQuery.java)
+
 ```java
     // readEventsは集約識別子を取り、単一集約のストリームを読む
     public List<DomainEventMessage<?>> getEventsForAggregate(String aggregateId) {
@@ -166,6 +176,8 @@
 ### サーガが外部処理と集約をつなぐ【公式】
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter07/_14/PaymentProcessSaga.java#L31-L59)
+
+全文：[PaymentProcessSaga.java](完成形/サーガによる支払いの進行/PaymentProcessSaga.java)
 
 ```java
     @StartSaga

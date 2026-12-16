@@ -1,5 +1,7 @@
 # 第4章の公式サンプルを Go で読む
 
+Java の全文：[第4章の完成形](完成形/README.md)
+
 ## 1. この章の核心【公式】
 
 - 同じ文書の評価でも、判断に必要なのは「その利用者が評価済みか」である。文書と `(documentId, userId)` ごとの評価を分け、件数は投影で集計する。[Helpful](src/main/java/org/example/cqrsesbooksamples/chapter04/_01/Helpful.java)、[DocumentViewProjection](src/main/java/org/example/cqrsesbooksamples/chapter04/_01/DocumentViewProjection.java)。
@@ -52,6 +54,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter04/_01/HelpfulAggregateAdapter.java#L25-L54)
 
+全文：[HelpfulAggregateAdapter.java](完成形/評価の記録と件数の照会/HelpfulAggregateAdapter.java)
+
 ```java
     @CommandHandler
     @CreationPolicy(AggregateCreationPolicy.CREATE_IF_MISSING)
@@ -95,9 +99,13 @@
 
 【公式】[`_09/Helpful.unmark`](src/main/java/org/example/cqrsesbooksamples/chapter04/_09/Helpful.java#L7-L14) は二重解除で専用例外を送出し、[`_11/Helpful.unmark`](src/main/java/org/example/cqrsesbooksamples/chapter04/_11/Helpful.java#L10-L17) は通常の戻り値の失敗側に拒否を載せる。どちらも成立時に限って解除イベントを返す。Go の `ErrAlreadyUnmarked` も呼び出し側で判定できる拒否である。[`AxonExceptionAdvice.handle`](src/main/java/org/example/cqrsesbooksamples/chapter04/_01/AxonExceptionAdvice.java#L14-L24) が HTTP 404 にするのは宛先の集約が存在しない例外であり、二重解除に対する HTTP の扱いはこのコードからは分からない。
 
+全文：[例外版の Helpful.java](完成形/評価の解除を拒否する二つの表し方/Helpful.java)・[結果型版の Helpful（結果型）.java](完成形/評価の解除を拒否する二つの表し方/Helpful（結果型）.java)
+
 ### 在庫を照会した後にも、在庫集約で確保の可否を判断する【公式】
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter04/_20/Inventory.java#L29-L47)
+
+全文：[Inventory.java](完成形/注文の在庫確保と解放/Inventory.java)
 
 ```java
     public int reservedQuantity() {
@@ -136,6 +144,8 @@
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter04/_34/MoneyTransferApplicationService.java#L17-L28)
 
+全文：[MoneyTransferApplicationService.java](完成形/二口座を一括更新する送金/MoneyTransferApplicationService.java)
+
 ```java
     @Transactional
     public void transfer(AccountId from, AccountId to, Money amount) {
@@ -161,6 +171,8 @@
 ### 入金失敗の後、返金という事実を待つ【公式】
 
 [抜粋元](src/main/java/org/example/cqrsesbooksamples/chapter04/_37/TransferProcessingSaga.java#L75-L95)
+
+全文：[TransferProcessingSaga.java](完成形/返金まで追う送金サーガ/TransferProcessingSaga.java)
 
 ```java
     @SagaEventHandler(associationProperty = "transferId")

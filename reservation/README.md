@@ -1,5 +1,7 @@
 # 第9章のサンプルを Go で読む
 
+Java の全文：[第9章の完成形](完成形/README.md)
+
 予約の状態と枠の定員は、別々の集約が守る。枠の確保と予約側の受理の間で取消が成立しても、確保済みの席を返すところまで追う。
 
 ## 1. この章の核心 【公式】
@@ -8,6 +10,8 @@
 - 枠確保は予約の受理と別の更新である。サーガが結果を結びつけ、取消が受理に先行した場合には席を返す。
 - 予約一覧と残席はイベントから読める形に投影する。受付キューに入った時点と、照会に結果が出る時点には間隔がある。
 - 定員をその場で守る通常例と、超過を認めて後から調停する別例がある。Redis のカウンタとサブ枠への分割も、それぞれ別の例として提示される。
+
+[事後調停の全文](完成形/定員超過の事後調停/)、[Redis による残席カウンタの全文](完成形/Redisによる残席カウンタ/)、[サブ枠の作成と振り分けの全文](完成形/サブ枠の作成と振り分け/)を読めます。
 
 ## 2. 公式サンプルの地図 【公式】
 
@@ -43,6 +47,8 @@
 
 [Reservation.java の 65–72 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/reservation/Reservation.java#L65-L72)
 
+全文：[Reservation.java](完成形/予約受付から席の解放まで/Reservation.java)
+
 ```java
 public ReservationCancelledEvent cancel(String reason) {
     if (status != ReservationStatus.TENTATIVE
@@ -60,6 +66,8 @@ public ReservationCancelledEvent cancel(String reason) {
 | 71–72 | 許可した取消を事実として返す。枠IDも含めるため、後続の処理は返すべき枠を特定できる。 |
 
 [ReservationAggregateAdapter.java の 60–83 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/application/ReservationAggregateAdapter.java#L60-L83)
+
+全文：[ReservationAggregateAdapter.java](完成形/予約受付から席の解放まで/ReservationAggregateAdapter.java)
 
 ```java
 @CommandHandler
@@ -98,6 +106,8 @@ public void on(ReservationEvent event) {
 
 [ReservationSlot.java の 39–56 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/slot/ReservationSlot.java#L39-L56)
 
+全文：[ReservationSlot.java](完成形/予約受付から席の解放まで/ReservationSlot.java)
+
 ```java
 public Optional<ReservationSlotEvent> claimSlot(String reservationId) {
     if (claimedReservations.contains(reservationId)) {
@@ -126,6 +136,8 @@ public Optional<SlotReleasedEvent> releaseSlot(String reservationId) {
 | 50–56 | 対象予約が実際に席を持つときだけ解放の事実を返す。 |
 
 [ReservationSlot.java の 58–75 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/domain/slot/ReservationSlot.java#L58-L75)
+
+全文：[ReservationSlot.java](完成形/予約受付から席の解放まで/ReservationSlot.java)
 
 ```java
 public ReservationSlot applyEvent(ReservationSlotEvent event) {
@@ -160,6 +172,8 @@ public ReservationSlot applyEvent(ReservationSlotEvent event) {
 
 [ReservationCancellationHandler.java の 22–33 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/application/ReservationCancellationHandler.java#L22-L33)
 
+全文：[ReservationCancellationHandler.java](完成形/予約受付から席の解放まで/ReservationCancellationHandler.java)
+
 ```java
 @EventHandler
 public void on(ReservationCancelledEvent event) {
@@ -181,6 +195,8 @@ public void on(ReservationRejectedEvent event) {
 | 28–33 | 却下でも席を返す。枠の更新は同じ解放コマンドに集約する。 |
 
 [SlotClaimSaga.java の 53–71 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/application/saga/SlotClaimSaga.java#L53-L71)
+
+全文：[SlotClaimSaga.java](完成形/予約受付から席の解放まで/SlotClaimSaga.java)
 
 ```java
 @SagaEventHandler(associationProperty = "slotId")
@@ -218,6 +234,10 @@ public void on(SlotClaimFailedEvent event) {
 
 [OverbookingReconciliationHandler.java の 30–41 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_24/OverbookingReconciliationHandler.java#L30-L41)
 
+同じ例で、[残席の投影](完成形/定員超過の事後調停/ReservationProjection.java)と[投影の残席を調停側へ渡す JPA アダプタ](完成形/定員超過の事後調停/JpaSlotAvailabilityRepository.java)も全文で読めます。
+
+全文：[OverbookingReconciliationHandler.java](完成形/定員超過の事後調停/OverbookingReconciliationHandler.java)
+
 ```java
 // リプレイ中は超過取消を送らない。
 @DisallowReplay
@@ -246,6 +266,8 @@ public void on(SlotClaimedEvent event) {
 ### 残席と予約一覧は異なる事実で進む
 
 [ReservationProjection.java の 31–59 行](src/main/java/org/example/cqrsesbooksamples/chapter09/_01/projection/ReservationProjection.java#L31-L59)
+
+全文：[ReservationProjection.java](完成形/予約受付から席の解放まで/ReservationProjection.java)
 
 ```java
 @EventHandler

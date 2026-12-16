@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+// ▶ HTTP でユーザの履歴と、別保管先にある現在の個人情報をまとめて返す
+// ▶ @RestController：Spring MVC がエクスポートを受け、結果を応答本文にする
 @RestController
+// ▶ @RequestMapping：エクスポートを /users 配下で受ける
 @RequestMapping("/users")
 public class UserDataExportController {
     private final EventStore eventStore;
@@ -32,13 +35,16 @@ public class UserDataExportController {
         this.objectMapper = objectMapper;
     }
 
+    // ▶ @GetMapping：GET /users/{userId}/export を履歴の出力に振り分ける
     @GetMapping("/{userId}/export")
+    // ▶ @PathVariable：Spring MVC が URL の userId を引数に渡す。履歴と照会行の検索に使う
     public ResponseEntity<UserDataExport> exportUserData(@PathVariable String userId) {
         var events = eventStore.readEvents(userId)
             .asStream()
             .map(this::sanitizeEvent)
             .toList();
 
+        // ▶ 個人情報の参照 ID は投影から取得する。別保管の行が無ければ応答では null
         var personalInfoId = extractPersonalInfoId(userId);
         var personalInfo = personalInfoStore.retrieve(personalInfoId);
 
@@ -52,6 +58,7 @@ public class UserDataExportController {
         return ResponseEntity.ok(export);
     }
 
+    // ▶ 履歴の各メッセージを、時刻・型・公開用ペイロードに組み直す
     private Object sanitizeEvent(DomainEventMessage<?> event) {
         // イベントから個人情報の参照IDを除外し、
         // ビジネス上必要な情報のみを含める

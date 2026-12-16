@@ -15,21 +15,27 @@ import org.springframework.boot.test.context.SpringBootTest;
  * Pooledプロセッサでイベントを処理すると、リードモデルの保存とあわせて
  * トラッキングトークンが前進することを確かめる。
  */
+// ▶ @SpringBootTest：Spring Boot のテスト環境を起動し、H2 と1セグメントの pooled プロセッサを使う
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:chapter03_63;DB_CLOSE_DELAY=-1",
         "axon.eventhandling.processors.user-projection.mode=pooled",
         "axon.eventhandling.processors.user-projection.initial-segment-count=1"
 })
+// ▶ 登録イベントを1件流し、照会行とプロセッサの位置を観察する
 class TokenAndReadModelUpdateTest {
+    // ▶ @Autowired：Spring がテストで登録イベントを発行する EventGateway を渡す
     @Autowired
     private EventGateway eventGateway;
 
+    // ▶ @Autowired：Spring がテストから照会行を読めるメモリ上の保存先を渡す
     @Autowired
     private UserReadModelRepository repository;
 
+    // ▶ @Autowired：Spring が user-projection の処理位置を観察する Axon の設定を渡す
     @Autowired
     private EventProcessingConfiguration config;
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、照会行ができてトークンも前進したか検査する
     @Test
     void リードモデルの保存とトークンの前進が両方行われる() {
         eventGateway.publish(new UserRegisteredEvent("user-1", "John", "john@example.com"));
@@ -37,6 +43,7 @@ class TokenAndReadModelUpdateTest {
         var processor = config.eventProcessor(
                 "user-projection", PooledStreamingEventProcessor.class).orElseThrow();
 
+        // ▶ 購読側が追いつくまで待ち、照会行とセグメント0の位置がそろうかを見る
         await().untilAsserted(() -> {
             // リードモデルが更新されている
             assertThat(repository.findById("user-1")).isPresent();

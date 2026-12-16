@@ -8,6 +8,8 @@ import org.example.cqrsesbooksamples.chapter07.support.SendPaymentCompletionNoti
 import org.springframework.stereotype.Component;
 
 
+// ▶ 支払いが終わった事実を、利用者への通知依頼につなぐ担当
+// ▶ @Component：Spring が通知担当を生成し、Axon が購読に使えるようにする
 @Component
 public class PaymentNotificationHandler {
     private final CommandGateway commandGateway;
@@ -16,6 +18,7 @@ public class PaymentNotificationHandler {
         this.commandGateway = commandGateway;
     }
 
+    // ▶ @EventHandler：支払い完了を購読し、同じ支払いの完了通知を依頼する
     @EventHandler
     public void on(PaymentProcessCompletedEvent event) {
         commandGateway.send(new SendPaymentCompletionNotificationCommand(

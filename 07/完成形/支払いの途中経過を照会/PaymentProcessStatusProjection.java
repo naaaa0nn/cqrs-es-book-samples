@@ -7,6 +7,8 @@ import org.axonframework.eventhandling.EventHandler;
 import org.springframework.stereotype.Component;
 
 
+// ▶ 支払いの事実から、その ID で照会できる現在状態を作る
+// ▶ @Component：Spring が状態投影を生成し、Axon が購読に使えるようにする
 @Component
 public class PaymentProcessStatusProjection {
     private final PaymentProcessStatusRepository repository;
@@ -15,6 +17,7 @@ public class PaymentProcessStatusProjection {
         this.repository = repository;
     }
 
+    // ▶ @EventHandler：支払い受付を購読し、状態行を STARTED で作る
     @EventHandler
     public void on(PaymentProcessAcceptedEvent event) {
         var status = new PaymentProcessStatus();
@@ -24,6 +27,7 @@ public class PaymentProcessStatusProjection {
         repository.save(status);
     }
 
+    // ▶ @EventHandler：カード承認を購読し、受付済みの行を承認済みに進める
     @EventHandler
     public void on(CreditAcceptedEvent event) {
         var status = repository.findById(event.paymentProcessId().value())
@@ -33,6 +37,7 @@ public class PaymentProcessStatusProjection {
         repository.save(status);
     }
 
+    // ▶ @EventHandler：振込依頼を購読し、受付済みの行を振込依頼済みに進める
     @EventHandler
     public void on(BankTransferRequestedEvent event) {
         var status = repository.findById(event.paymentProcessId().value())
@@ -42,6 +47,7 @@ public class PaymentProcessStatusProjection {
         repository.save(status);
     }
 
+    // ▶ @EventHandler：支払い完了を購読し、受付済みの行を完了に進める
     @EventHandler
     public void on(PaymentProcessCompletedEvent event) {
         var status = repository.findById(event.paymentProcessId().value())

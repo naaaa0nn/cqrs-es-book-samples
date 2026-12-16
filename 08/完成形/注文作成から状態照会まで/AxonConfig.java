@@ -7,11 +7,14 @@ import org.axonframework.eventhandling.deadletter.jpa.JpaSequencedDeadLetterQueu
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 
+// ▶ 注文投影が処理できなかったイベントを JPA で保管する設定
 /**
  * order-projection グループにデッドレターキューを設定する。
  */
+// ▶ @Configuration：Spring に注文投影のエラー処理を組み立てる設定クラスだと示す
 @Configuration
 public class AxonConfig {
+    // ▶ @Autowired：Spring が Axon の設定部品を渡してキューを組み込む
     @Autowired
     public void configureEventProcessing(EventProcessingConfigurer configurer) {
         configurer.registerDeadLetterQueue(

@@ -11,9 +11,11 @@ import javax.crypto.spec.GCMParameterSpec;
 
 import org.springframework.stereotype.Component;
 
+// ▶ 個人情報ストアが平文を保存する前と、利用者に返す前に使う
 /**
  * 個人情報をフィールド単位でAES/GCM暗号化するサービス。
  */
+// ▶ @Component：Spring が個人情報ストアへ渡す暗号化の部品を管理する
 @Component
 public class EncryptionService {
     private static final int GCM_TAG_LENGTH_BITS = 128;
@@ -22,6 +24,7 @@ public class EncryptionService {
     private final SecretKey key;
     private final SecureRandom random = new SecureRandom();
 
+    // ▶ 部品を生成するとき、暗号化と復号に共用する鍵をメモリに作る
     public EncryptionService() {
         try {
             KeyGenerator generator = KeyGenerator.getInstance("AES");
@@ -32,6 +35,7 @@ public class EncryptionService {
         }
     }
 
+    // ▶ 保存・訂正用に、項目ごとの暗号文を用意する
     public EncryptedPersonalInformation encrypt(PersonalInformation info) {
         return new EncryptedPersonalInformation(
             encryptValue(info.email()),
@@ -39,6 +43,7 @@ public class EncryptionService {
             encryptValue(info.address()));
     }
 
+    // ▶ 参照 ID で見つかった行を、呼び出し元が扱う個人情報に戻す
     public PersonalInformation decrypt(EncryptedPersonalInformation encrypted) {
         return new PersonalInformation(
             decryptValue(encrypted.email()),
@@ -53,6 +58,7 @@ public class EncryptionService {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
             byte[] cipherText = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+            // ▶ 復号で必要な IV を暗号文の先頭に付けて一緒に保管する
             byte[] combined = new byte[iv.length + cipherText.length];
             System.arraycopy(iv, 0, combined, 0, iv.length);
             System.arraycopy(cipherText, 0, combined, iv.length, cipherText.length);

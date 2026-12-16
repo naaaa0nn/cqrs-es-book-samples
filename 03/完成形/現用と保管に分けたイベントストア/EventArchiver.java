@@ -6,11 +6,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+// ▶ スケジューラーや手動の入口から、階層型ストレージに保管処理を依頼する
 /**
  * イベントアーカイバ
  * 定期的に古いイベントをアクティブストレージからアーカイブストレージに移動する
  */
+// ▶ @Component：Spring の部品として EventArchiver を探索対象にする
 @Component
+// ▶ @EnableScheduling：Spring が @Scheduled の定期起動を扱えるようにする
 @EnableScheduling
 public class EventArchiver {
     private static final Logger logger = LoggerFactory.getLogger(EventArchiver.class);
@@ -25,6 +28,7 @@ public class EventArchiver {
      * 古いイベントをアーカイブする定期実行ジョブ
      * デフォルトでは毎日午前1時に実行
      */
+    // ▶ @Scheduled：Spring が cron の時刻にこの処理を呼ぶ。設定が無ければ毎日午前1時
     @Scheduled(cron = "${axon.event-archiver.cron:0 0 1 * * ?}")
     public void archiveOldEvents() {
         logger.info("Starting scheduled event archiving job");
@@ -42,6 +46,7 @@ public class EventArchiver {
      *
      * @return アーカイブ処理の結果
      */
+    // ▶ 手動の呼び出し元が、戻り値で実行時の成否を判断できる
     public boolean manualArchive() {
         logger.info("Starting manual event archiving");
         try {

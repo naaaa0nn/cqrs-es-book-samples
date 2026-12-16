@@ -9,6 +9,8 @@ import org.example.cqrsesbooksamples.chapter07.support.RequestBankTransferComman
 import org.springframework.stereotype.Component;
 
 
+// ▶ 振込で受け付けた支払いだけを、振込の手配につなぐ担当
+// ▶ @Component：Spring が振込担当を生成し、Axon が購読に使えるようにする
 @Component
 public class BankTransferHandler {
     private final CommandGateway commandGateway;
@@ -17,6 +19,7 @@ public class BankTransferHandler {
         this.commandGateway = commandGateway;
     }
 
+    // ▶ @EventHandler：支払い受付を購読し、振込なら手配を依頼する
     @EventHandler
     public void on(PaymentProcessAcceptedEvent event) {
         if (event.paymentMethod() == PaymentMethod.BANK_TRANSFER) {

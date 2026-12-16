@@ -11,6 +11,8 @@ import org.axonframework.eventsourcing.eventstore.EventStore;
 import org.springframework.stereotype.Component;
 
 
+// ▶ 支払いの履歴を、集約 ID またはメタデータの相関 ID で取り出す
+// ▶ @Component：Spring がイベントストアを受け取る照会部品として管理する
 @Component
 public class PaymentProcessEventStoreQuery {
     private final EventStore eventStore;
@@ -30,6 +32,7 @@ public class PaymentProcessEventStoreQuery {
         // メタデータに特定のprocessIdを含むイベントを、ストリームの先頭から探索する
         var events = new ArrayList<EventMessage<?>>();
         try (var stream = eventStore.openStream(null)) {
+            // ▶ 新たな発行を待たず、現時点で読めるイベントを集める
             while (stream.hasNextAvailable()) {
                 var event = stream.nextAvailable();
                 if (processId.equals(String.valueOf(event.getMetaData().get("processId")))) {
@@ -37,6 +40,7 @@ public class PaymentProcessEventStoreQuery {
                 }
             }
         } catch (InterruptedException e) {
+            // ▶ 割り込みを呼び出し側に伝え、その時点までに集まった履歴を返す
             Thread.currentThread().interrupt();
         }
         return events;

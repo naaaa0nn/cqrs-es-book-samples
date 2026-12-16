@@ -12,6 +12,7 @@ import org.example.cqrsesbooksamples.chapter04._37.events.AccountRefundedEvent;
 
 
 // イベントソーシング版の口座集約
+// ▶ 引き落とし・入金・返金を判断し、口座の残高を変える事実を作る
 public class Account {
     private final AccountId id;
     private Money balance;
@@ -21,6 +22,7 @@ public class Account {
         this.balance = balance;
     }
 
+    // ▶ 残高が足りない場合も、呼び手が失敗を扱えるよう事実として返す
     public AccountEvent debit(Money amount, TransferId transferId) {
         if (balance.isLessThan(amount)) {
             return new AccountDebitFailedEvent(id, transferId, "残高不足");
@@ -36,6 +38,7 @@ public class Account {
         return new AccountRefundedEvent(id, amount, transferId);
     }
 
+    // ▶ 事実から次の残高を作る。呼び手は返された口座を使う
     public Account applyEvent(AccountEvent event) {
         return switch (event) {
             case AccountDebitedEvent e ->

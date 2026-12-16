@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 
+// ▶ 投影の表示情報と別保管の個人情報を組み合わせ、ユーザの詳細を返す
+// ▶ @Service：Spring がユーザの詳細を組み立てる部品を管理する
 @Service
 public class UserApplicationService {
     private final UserProjectionRepository userProjectionRepository;
@@ -17,10 +19,12 @@ public class UserApplicationService {
         this.personalInfoStore = personalInfoStore;
     }
 
+    // ▶ 照会行が無ければ結果は空になる。照会行があれば参照先も調べる
     public Optional<UserDetailDTO> getUserDetail(String userId) {
         var projection = userProjectionRepository.findById(userId);
 
         return projection.map(p -> {
+            // ▶ 投影が保存した参照 ID で、現在の個人情報を引く
             var personalInfo = personalInfoStore.retrieve(p.getPersonalInfoId());
 
             return personalInfo.map(info -> new UserDetailDTO(

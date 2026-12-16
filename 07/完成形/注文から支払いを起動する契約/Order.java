@@ -2,6 +2,7 @@ package org.example.cqrsesbooksamples.chapter07._20;
 
 import java.math.BigDecimal;
 
+// ▶ 注文側で支払い依頼を作るための注文 ID と請求金額を持つ
 public class Order {
     private final String id;
     private final BigDecimal amount;

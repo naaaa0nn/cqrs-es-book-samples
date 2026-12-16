@@ -13,17 +13,22 @@ import org.springframework.boot.test.context.SpringBootTest;
 /**
  * 失敗時はトークンが進まず同じイベントから再開され、成功時のみトークンが進むことを検証する。
  */
+// ▶ @SpringBootTest：Spring Boot のテスト環境を起動し、H2 と pooled の retry-projection を使う
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:chapter03_68;DB_CLOSE_DELAY=-1",
         "axon.eventhandling.processors.retry-projection.mode=pooled"
 })
+// ▶ 一時障害を起こす購読先に登録イベントを渡し、後続まで処理できるか確かめる
 class TokenAdvanceOnSuccessTest {
+    // ▶ @Autowired：Spring がテストで登録イベントを発行する EventGateway を渡す
     @Autowired
     private EventGateway eventGateway;
 
+    // ▶ @Autowired：Spring が試行数と処理結果を観察する FlakyUserProjection を渡す
     @Autowired
     private FlakyUserProjection projection;
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、障害後の成功と後続イベントの処理を検査する
     @Test
     void 処理が失敗した場合はトークンが進まず同じイベントから再開される() {
         eventGateway.publish(new UserRegisteredEvent("user-1", "John"));

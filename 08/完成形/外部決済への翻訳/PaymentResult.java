@@ -1,5 +1,6 @@
 package org.example.cqrsesbooksamples.chapter08._18;
 
+// ▶ 決済の結果を呼び出し側に渡す。取引 ID や失敗理由を持てる
 public class PaymentResult {
     private final String status;
     private final String transactionId;

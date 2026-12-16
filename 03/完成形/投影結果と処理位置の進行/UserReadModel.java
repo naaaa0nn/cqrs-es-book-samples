@@ -1,5 +1,6 @@
 package org.example.cqrsesbooksamples.chapter03._63;
 
+// ▶ 投影が登録イベントから作るユーザの照会結果。テストで内容を確認する
 public class UserReadModel {
     private final String userId;
     private String name;

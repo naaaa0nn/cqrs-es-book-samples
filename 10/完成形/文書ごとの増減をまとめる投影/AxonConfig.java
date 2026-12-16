@@ -6,8 +6,11 @@ import org.axonframework.config.EventProcessingConfigurer;
 import org.springframework.beans.factory.annotation.Autowired;
 
 
+// ▶ イベントストアを読む document-view のプロセッサとまとめ書きの単位を設定する
+// ▶ @org.springframework.context.annotation.Configuration：Spring が文書投影の設定クラスとして扱う
 @org.springframework.context.annotation.Configuration
 public class AxonConfig {
+    // ▶ @Autowired：Spring が Axon の設定部品を渡し、文書プロセッサを登録する
     @Autowired
     public void configure(EventProcessingConfigurer configurer) {
         configurer.registerPooledStreamingEventProcessor(

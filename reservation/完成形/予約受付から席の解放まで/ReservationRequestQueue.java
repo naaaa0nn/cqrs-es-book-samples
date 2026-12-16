@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+// ▶ HTTP の申込をメモリに預かり、後から予約集約へ渡す
+// ▶ @Service：Spring が予約申込を預かるキューを管理する
 @Service
 public class ReservationRequestQueue {
 
@@ -26,6 +28,7 @@ public class ReservationRequestQueue {
     }
 
     // 一定間隔で1件ずつコマンドを送る
+    // ▶ @Scheduled：Spring が申込の送信処理を定期的に呼ぶ。既定は前回終了の 100 ms 後
     @Scheduled(fixedDelayString = "${reservation.ingress.interval-ms:100}")
     void dispatchNext() {
         // 送信が成功するまでキューから取り除かない。

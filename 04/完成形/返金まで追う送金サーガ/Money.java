@@ -5,7 +5,9 @@ import java.math.BigDecimal;
 
 
 // 金額を表す値オブジェクト
+// ▶ 残高と送金額の計算に使い、演算のたびに新しい金額を返す
 public record Money(BigDecimal amount) {
+    // ▶ 生成時も計算結果も、この検査を通して負の金額を防ぐ
     public Money {
         if (amount.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("金額は負の値を持てません");

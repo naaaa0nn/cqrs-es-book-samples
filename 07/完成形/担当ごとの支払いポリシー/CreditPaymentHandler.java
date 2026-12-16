@@ -11,6 +11,8 @@ import org.example.cqrsesbooksamples.chapter07.support.PaymentMethod;
 import org.springframework.stereotype.Component;
 
 
+// ▶ カード決済の実行と、承認後の支払い完了をつなぐ担当
+// ▶ @Component：Spring がカード担当を生成し、Axon が購読に使えるようにする
 @Component
 public class CreditPaymentHandler {
     private final CommandGateway commandGateway;
@@ -19,6 +21,7 @@ public class CreditPaymentHandler {
         this.commandGateway = commandGateway;
     }
 
+    // ▶ @EventHandler：支払い受付を購読し、カードなら決済の実行を依頼する
     @EventHandler
     public void on(PaymentProcessAcceptedEvent event) {
         if (event.paymentMethod() == PaymentMethod.CREDIT) {
@@ -29,6 +32,7 @@ public class CreditPaymentHandler {
         }
     }
 
+    // ▶ @EventHandler：カード承認を購読し、その支払いの完了を依頼する
     @EventHandler
     public void on(CreditAcceptedEvent event) {
         commandGateway.send(new CompletePaymentProcessCommand(

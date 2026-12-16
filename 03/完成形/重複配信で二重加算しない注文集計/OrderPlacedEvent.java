@@ -2,6 +2,7 @@ package org.example.cqrsesbooksamples.chapter03._66;
 
 import java.math.BigDecimal;
 
+// ▶ 月別集計に必要な注文月と金額を運ぶ。再配信の判定には eventId を使う
 public class OrderPlacedEvent {
     private final String eventId;
     private final String orderId;

@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
+// ▶ 履歴を復元する集約と、全体位置から追いつく購読側に、二つの保存先を一つに見せる
 /**
  * 階層型イベントストレージエンジン
  * アクティブストレージとアーカイブストレージの2層構造で、古いイベントを自動的にアーカイブする
@@ -116,18 +117,21 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         return archiveStorage;
     }
 
+    // ▶ @Override：EventStorageEngine の appendEvents を実装する印。イベントは現用側へ追記する
     @Override
     public void appendEvents(List<? extends EventMessage<?>> events) {
         // 新しいイベントはアクティブストレージにのみ追加
         activeStorage.appendEvents(events);
     }
 
+    // ▶ @Override：EventStorageEngine の storeSnapshot を実装する印。現用側へ書く
     @Override
     public void storeSnapshot(DomainEventMessage<?> snapshot) {
         // スナップショットはアクティブストレージにのみ保存
         activeStorage.storeSnapshot(snapshot);
     }
 
+    // ▶ @Override：EventStorageEngine の集約別の readEvents を実装する印。両方の履歴をつなぐ
     @Override
     public DomainEventStream readEvents(String aggregateIdentifier) {
         // アーカイブとアクティブの両ストレージのイベントを古い順につなげて返す
@@ -137,6 +141,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         );
     }
 
+    // ▶ @Override：EventStorageEngine の readSnapshot を実装する印。現用側を先に探す
     @Override
     public Optional<DomainEventMessage<?>> readSnapshot(String aggregateIdentifier) {
         // アクティブストレージから取得を試み、なければアーカイブストレージから取得
@@ -148,8 +153,10 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         return snapshot;
     }
 
+    // ▶ @Override：EventStorageEngine の購読用 readEvents を実装する印。全体位置から読み進める
     @Override
     public Stream<? extends TrackedEventMessage<?>> readEvents(TrackingToken trackingToken, boolean mayBlock) {
+        // ▶ 両方の保存先から次の候補を読み、購読側に一つずつ渡す
         class TieredTrackingSpliterator
                 extends Spliterators.AbstractSpliterator<TrackedEventMessage<?>> {
             private GapAwareTrackingToken currentToken = asGapAwareToken(trackingToken);
@@ -165,6 +172,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 super(Long.MAX_VALUE, Spliterator.ORDERED);
             }
 
+            // ▶ @Override：親の tryAdvance を上書きする印。読み方に応じて次の1件を渡す
             @Override
             public boolean tryAdvance(Consumer<? super TrackedEventMessage<?>> action) {
                 try {
@@ -178,6 +186,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 }
             }
 
+            // ▶ 保管済みの履歴を渡し終えてから、現用側の新着を待つ
             private boolean tryAdvanceBlocking(Consumer<? super TrackedEventMessage<?>> action) {
                 if (!readingBlockingActive && archiveCursor.fill()) {
                     emit(archiveCursor.take(), action);
@@ -192,6 +201,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 return false;
             }
 
+            // ▶ 両方の先頭候補を比べ、小さい全体位置から購読側に渡す
             private boolean tryAdvanceFinite(Consumer<? super TrackedEventMessage<?>> action) {
                 while (!finished) {
                     boolean archiveHasEvent = archiveCursor.fill();
@@ -249,6 +259,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 return false;
             }
 
+            // ▶ 同じ位置が別の事実を指していれば、混ぜて配信する前に読み取りを止める
             private void validateDuplicate(IndexedEvent archiveEvent,
                                            IndexedEvent activeEvent) {
                 if (!archiveEvent.event.getIdentifier().equals(activeEvent.event.getIdentifier())) {
@@ -258,6 +269,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 }
             }
 
+            // ▶ 全体位置に飛びがあれば、途中で保管先に移った行を両側で探し直す
             private boolean recheckGapBefore(IndexedEvent indexedEvent) {
                 if (currentToken == null) {
                     return false;
@@ -281,6 +293,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 return true;
             }
 
+            // ▶ 読み取った保存先にかかわらず、購読側は共通のトークンで次回再開できる
             private void emit(IndexedEvent indexedEvent,
                               Consumer<? super TrackedEventMessage<?>> action) {
                 currentToken = currentToken == null
@@ -299,6 +312,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 }
             }
 
+            // ▶ 片方の保存先を読み進め、比較に必要な次の1件を手元に置く
             private final class SourceCursor {
                 private final EventStorageEngine storage;
                 private final boolean blocks;
@@ -315,6 +329,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                     this.blocks = blocks;
                 }
 
+                // ▶ 同じ保存先を読み直し、走査中に移動してきた行も候補に入れる
                 private boolean fill() {
                     exhaustedAfterEvents = false;
                     if (nextEvent != null) {
@@ -392,6 +407,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                 }
             }
 
+            // ▶ イベントを二つの保存先で比較できるよう、読み出し時の位置も保持する
             private final class IndexedEvent {
                 private final TrackedEventMessage<?> event;
                 private final GapAwareTrackingToken sourceToken;
@@ -423,6 +439,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         return gapAwareToken;
     }
 
+    // ▶ トークンの変化から、今回読んだイベントの全体位置を割り出す
     private long eventIndex(GapAwareTrackingToken previousToken,
                             GapAwareTrackingToken eventToken) {
         if (previousToken == null || eventToken.getIndex() > previousToken.getIndex()) {
@@ -441,18 +458,21 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         return removedGaps.last();
     }
 
+    // ▶ @Override：EventStorageEngine の createTailToken を実装する印。履歴の先頭から読む起点を返す
     @Override
     public TrackingToken createTailToken() {
         TrackingToken archiveToken = archiveStorage.createTailToken();
         return archiveToken != null ? archiveToken : activeStorage.createTailToken();
     }
 
+    // ▶ @Override：EventStorageEngine の createHeadToken を実装する印。末尾の次から読む起点を返す
     @Override
     public TrackingToken createHeadToken() {
         TrackingToken activeToken = activeStorage.createHeadToken();
         return activeToken != null ? activeToken : archiveStorage.createHeadToken();
     }
 
+    // ▶ @Override：EventStorageEngine の createTokenAt を実装する印。指定時刻で読む位置を探す
     @Override
     public TrackingToken createTokenAt(Instant instant) {
         TrackingToken activeToken = activeStorage.createTokenAt(instant);
@@ -472,6 +492,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         return archiveToken;
     }
 
+    // ▶ @Override：EventStorageEngine の readEvents を実装する印。集約内の指定連番から返す
     @Override
     public DomainEventStream readEvents(String aggregateIdentifier, long firstSequenceNumber) {
         return new ConcatenatingDomainEventStream(
@@ -489,6 +510,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
         Instant cutoffPoint = Instant.now().minus(archiveThreshold);
 
         try {
+            // ▶ 保存先が両方 JDBC の場合は、同じ全体位置を持たせて行を移す
             // JDBCストレージを使用している場合の特別な処理
             if (activeStorage instanceof JdbcEventStorageEngine && archiveStorage instanceof JdbcEventStorageEngine) {
                 archiveEventsWithJdbc(cutoffPoint);
@@ -584,6 +606,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                         Long sequenceNumber = (Long) event[2];
                         String eventId = (String) event[4];
 
+                        // ▶ すでに同じイベントが保管済みなら再挿入を省けるよう、全体位置と ID を照合する
                         List<String> archivedEventIds = archiveJdbcTemplate.queryForList(
                                 "SELECT eventIdentifier FROM DomainEventEntry WHERE globalIndex = ?",
                                 String.class,
@@ -606,6 +629,7 @@ public class TieredEventStorageEngine implements EventStorageEngine {
                                 eventId, aggregateId, sequenceNumber);
                     }
 
+                    // ▶ 保管側に対応する行がそろってから、現用側の元の行を消す
                     // 3. アクティブストレージから削除
                     if (!oldEvents.isEmpty()) {
                         // イベントIDのリストを作成

@@ -20,6 +20,8 @@ import io.github.resilience4j.retry.RetryConfig;
 import io.vavr.control.Try;
 
 
+// ▶ 一件のカード決済依頼の処理中に再試行し、最後の結果をイベントで知らせる
+// ▶ @Service：Spring がカード決済サービスを管理し、API などの依存を渡す
 @Service
 public class CreditService {
 
@@ -33,6 +35,7 @@ public class CreditService {
         this.queryGateway = queryGateway;
         this.eventGateway = eventGateway;
 
+        // ▶ 初回を含め最大3回試行し、次に試すまでこの呼び出しの中で5秒待つ
         this.retry = Retry.of("creditRetry", RetryConfig.<CreditMakePaymentResponse>custom()
             .maxAttempts(3)
             .waitDuration(Duration.ofSeconds(5))
@@ -40,6 +43,7 @@ public class CreditService {
             .build());
     }
 
+    // ▶ @CommandHandler：Axon が ExecuteCreditPaymentCommand を受け、再試行付きの決済処理を呼ぶ
     @CommandHandler
     public void handle(ExecuteCreditPaymentCommand command) {
         var result = Try.of(() -> Retry.decorateSupplier(retry,
@@ -60,6 +64,7 @@ public class CreditService {
             return;
         }
 
+        // ▶ HTTP 200 まで届いた結果を、決済の承認と業務上の拒否に分けて公開する
         if (response.accepted()) {
             eventGateway.publish(new CreditAcceptedEvent(command.paymentProcessId()));
         } else {

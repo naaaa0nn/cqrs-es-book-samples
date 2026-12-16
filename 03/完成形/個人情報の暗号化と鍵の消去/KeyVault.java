@@ -11,6 +11,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
+// ▶ 登録時は鍵参照から暗号化し、読み出す時も同じ参照で復号する
 /**
  * データキーを管理するキー管理システムの簡易実装。
  * キーを削除すると、そのキーで暗号化されたデータは二度と復号できない（Cryptographic Erase）。
@@ -24,6 +25,7 @@ public final class KeyVault {
     private KeyVault() {
     }
 
+    // ▶ テストなどの呼び出し元が鍵を用意し、登録コマンドに参照を渡せるようにする
     public static void createKey(String keyReference) {
         try {
             KeyGenerator generator = KeyGenerator.getInstance("AES");
@@ -34,6 +36,7 @@ public final class KeyVault {
         }
     }
 
+    // ▶ 指定の鍵参照をメモリ上の保管先から外す
     public static void deleteKey(String keyReference) {
         KEYS.remove(keyReference);
     }
@@ -46,6 +49,7 @@ public final class KeyVault {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
             byte[] cipherText = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+            // ▶ 復号で必要な IV を先頭に添え、暗号文と一緒に保存できる文字列にする
             byte[] combined = new byte[iv.length + cipherText.length];
             System.arraycopy(iv, 0, combined, 0, iv.length);
             System.arraycopy(cipherText, 0, combined, iv.length, cipherText.length);
@@ -55,6 +59,7 @@ public final class KeyVault {
         }
     }
 
+    // ▶ 保存された文字列から IV と暗号文を分け、参照先の鍵で元に戻す
     public static String decrypt(String keyReference, String encoded) {
         SecretKey key = requireKey(keyReference);
         try {
@@ -70,6 +75,7 @@ public final class KeyVault {
         }
     }
 
+    // ▶ 参照先に鍵が無い場合は、暗号化も復号もそこで中断する
     private static SecretKey requireKey(String keyReference) {
         SecretKey key = KEYS.get(keyReference);
         if (key == null) {

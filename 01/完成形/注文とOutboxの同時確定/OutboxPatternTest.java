@@ -9,13 +9,16 @@ import java.sql.SQLException;
 
 import org.junit.jupiter.api.Test;
 
+// ▶ 送るべき OrderPlaced を注文と一緒に残せるか確認する
 /**
  * 業務データと送信用メッセージを単一トランザクションで保存するOutboxパターンを検証する。
  */
 class OutboxPatternTest {
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、コミットと取り消し後の行数を検査する
     @Test
     void 注文の保存とOutboxへの保存が単一トランザクションで確定する() throws SQLException {
+        // ▶ H2 のメモリ DB を開き、このテスト内で保存先を用意する
         try (Connection conn = DriverManager.getConnection("jdbc:h2:mem:chapter01_outbox")) {
             try (var stmt = conn.createStatement()) {
                 stmt.execute("CREATE TABLE orders (id VARCHAR(36) PRIMARY KEY, customer_id VARCHAR(36))");
@@ -46,6 +49,7 @@ class OutboxPatternTest {
         }
     }
 
+    // ▶ 保存が確定した行を、テストから件数で確認する
     private int count(Connection conn, String table) throws SQLException {
         try (var stmt = conn.createStatement();
              var rs = stmt.executeQuery("SELECT COUNT(*) FROM " + table)) {

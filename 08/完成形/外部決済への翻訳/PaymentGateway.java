@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.netty.handler.timeout.ReadTimeoutException;
 
+// ▶ 支払いを外部の /process に送り、取引 ID または失敗理由を返す
 /**
  * 決済事業者APIのクライアント。
  * レスポンスJSONと物理層の例外を、内側の PaymentResult へ翻訳する。
@@ -21,6 +22,7 @@ public class PaymentGateway {
 
     public PaymentResult processPayment(PaymentRequest request) {
         try {
+            // ▶ 呼び出し元への結果を組み立てるため、決済 API の応答本文を待つ
             String body = webClient.post()
                 .uri("/process")
                 .bodyValue(request)

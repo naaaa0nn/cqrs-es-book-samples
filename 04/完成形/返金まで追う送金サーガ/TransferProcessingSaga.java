@@ -22,8 +22,11 @@ import org.example.cqrsesbooksamples.chapter04._37.events.AccountRefundedEvent;
 import jakarta.inject.Inject;
 
 
+// ▶ 口座の処理結果を送金ごとに追い、入金に失敗したときは返金の確認まで進める
+// ▶ @Saga：Axon が送金ごとの進捗を持つサーガとして管理する
 @Saga
 public class TransferProcessingSaga {
+    // ▶ @Inject：Spring がサーガに CommandGateway を渡し、口座への依頼を可能にする
     @Inject
     private transient CommandGateway commandGateway;
 
@@ -34,7 +37,9 @@ public class TransferProcessingSaga {
     private boolean sourceDebited = false;
     private String creditFailureReason;
 
+    // ▶ @StartSaga：送金登録を受け、同じ transferId に関連するサーガがなければ新しく始める
     @StartSaga
+    // ▶ @SagaEventHandler：Axon が TransferRegisteredEvent の transferId でサーガを選び、ここを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(TransferRegisteredEvent event) {
         this.transferId = event.transferId();
@@ -47,6 +52,7 @@ public class TransferProcessingSaga {
             sourceAccountId, amount, transferId));
     }
 
+    // ▶ @SagaEventHandler：Axon が AccountDebitedEvent の transferId でサーガを探し、このメソッドを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(AccountDebitedEvent event) {
         sourceDebited = true;
@@ -56,14 +62,17 @@ public class TransferProcessingSaga {
             targetAccountId, amount, transferId));
     }
 
+    // ▶ @SagaEventHandler：Axon が AccountCreditedEvent の transferId でサーガを探し、このメソッドを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(AccountCreditedEvent event) {
         // 両方成功したら送金完了
         commandGateway.send(
             new CompleteTransferCommand(transferId));
+        // ▶ 完了コマンドを送った時点で、この送金のサーガを終了する
         SagaLifecycle.end();
     }
 
+    // ▶ @SagaEventHandler：Axon が AccountDebitFailedEvent の transferId でサーガを探し、このメソッドを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(AccountDebitFailedEvent event) {
         // 引き落としが失敗したので、送金失敗として記録する
@@ -72,10 +81,12 @@ public class TransferProcessingSaga {
         SagaLifecycle.end();
     }
 
+    // ▶ @SagaEventHandler：Axon が AccountCreditFailedEvent の transferId でサーガを選び、ここを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(AccountCreditFailedEvent event) {
         // 入金が失敗したので、引き落とし済みなら返金し、その記録を待つ
         if (sourceDebited) {
+            // ▶ 返金後も入金失敗の理由を使えるよう、サーガの状態に残す
             creditFailureReason = event.reason();
             commandGateway.send(new RefundAccountCommand(
                 sourceAccountId, amount, transferId));
@@ -86,11 +97,13 @@ public class TransferProcessingSaga {
         SagaLifecycle.end();
     }
 
+    // ▶ @SagaEventHandler：Axon が AccountRefundedEvent の transferId でサーガを探し、このメソッドを呼ぶ
     @SagaEventHandler(associationProperty = "transferId")
     public void on(AccountRefundedEvent event) {
         // 返金の記録を受けて送金失敗を確定
         commandGateway.send(new FailTransferCommand(
             transferId, "入金失敗: " + creditFailureReason));
+        // ▶ 返金の事実を受け、失敗コマンドを送ってからサーガを終了する
         SagaLifecycle.end();
     }
 }

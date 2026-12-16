@@ -15,21 +15,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+// ▶ 保存された履歴を SQL とイベントストアの両方から確かめる
 /**
  * イベントストアに保存されるデータとシーケンス番号まわりの転記リストを実際に動かして検証する。
  */
+// ▶ @SpringBootTest：Spring Boot のテスト環境を起動し、イベントストアに専用の H2 DB を使う
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:chapter02_17;DB_CLOSE_DELAY=-1")
 class EventStoreSequenceIntegrationTest {
+    // ▶ @Autowired：Spring が UserAggregate に登録・更新を届けるゲートウェイを渡す
     @Autowired
     private CommandGateway commandGateway;
 
+    // ▶ @Autowired：Spring が連番を指定して追記・読み取りできる EventStore を渡す
     @Autowired
     private EventStore eventStore;
 
+    // ▶ @Autowired：Spring がイベント表を SQL で読む JdbcTemplate を渡す
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、登録コマンドで保存されたイベント行の項目を検査する
     @Test
     void イベントストアの1行は識別子とシーケンス番号と型とペイロードを保持する() {
         String userId = commandGateway.sendAndWait(new CreateUserCommand("John", "john@example.com"));
@@ -65,9 +71,11 @@ class EventStoreSequenceIntegrationTest {
     }
 
     // 削除済み（旧 2.57）
+    // ▶ @Test：JUnit がこのメソッドを実行し、注文履歴が連番順に取得できるか検査する
     @Test
     void イベントはシーケンス番号順に保存されシーケンス番号順に取得できる() {
         String orderId = "order-123";
+        // ▶ 集約を経由せず、テストが同じ注文 ID へ連番0から3を直接追記する
         eventStore.publish(new GenericDomainEventMessage<>(
             "OrderAggregate", orderId, 0, new OrderPlacedEvent(orderId, 1000)));
         eventStore.publish(new GenericDomainEventMessage<>(
@@ -106,6 +114,7 @@ class EventStoreSequenceIntegrationTest {
     }
 
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、ユーザ履歴の連番1への二重追記を拒むか検査する
     @Test
     void 同じシーケンス番号のイベントはユニーク制約違反で保存に失敗する() {
         String userId = commandGateway.sendAndWait(new CreateUserCommand("Jane", "jane@example.com"));

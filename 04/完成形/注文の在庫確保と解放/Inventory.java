@@ -7,7 +7,9 @@ import java.util.Optional;
 
 
 // Inventoryの実装例
+// ▶ 商品ごとに総数と注文別の確保数を持ち、引き当ての可否を決める
 public record Inventory(String productId, int totalQuantity, Map<String, Integer> reservations) {
+    // ▶ 呼び手が持つマップの変更で確保済み数量が変わらないようにする
     public Inventory {
         reservations = Map.copyOf(reservations);
     }
@@ -30,6 +32,7 @@ public record Inventory(String productId, int totalQuantity, Map<String, Integer
         return reservations.values().stream().mapToInt(Integer::intValue).sum();
     }
 
+    // ▶ 総在庫から確保済みの数を引き、今回の注文に割り当てられるか決める
     public InventoryEvent reserve(int quantity, String orderId) {
         if (totalQuantity - reservedQuantity() < quantity) {
             return new InventoryReservationFailedEvent(productId, orderId);
@@ -46,10 +49,12 @@ public record Inventory(String productId, int totalQuantity, Map<String, Integer
         return Optional.of(new InventoryReleasedEvent(productId, reserved, orderId));
     }
 
+    // ▶ 最初の履歴から、注文への確保がまだない在庫を復元する
     public static Inventory applyEvent(InventoryCreatedEvent event) {
         return new Inventory(event.productId(), event.quantity(), Map.of());
     }
 
+    // ▶ 履歴を反映して次の状態を作る。確保失敗では在庫数を動かさない
     public Inventory applyEvent(InventoryEvent event) {
         return switch (event) {
             case InventoryCreatedEvent e -> applyEvent(e);

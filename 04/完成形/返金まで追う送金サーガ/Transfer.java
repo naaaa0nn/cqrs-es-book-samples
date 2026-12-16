@@ -6,6 +6,7 @@ import org.example.cqrsesbooksamples.chapter04._34.Money;
 
 
 // Transfer集約
+// ▶ 二口座間の送金が処理中か、完了または失敗したかを管理する
 public class Transfer {
     private final TransferId id;
     private final AccountId sourceAccountId;
@@ -33,6 +34,7 @@ public class Transfer {
             id, sourceAccountId, targetAccountId, amount);
     }
 
+    // ▶ 完了にできるのは処理中の送金だけで、成立した事実を呼び手に返す
     public TransferCompletedEvent complete() {
         if (status != TransferStatus.PROCESSING) {
             throw new IllegalStateException("処理中の送金のみ完了できます");
@@ -40,6 +42,7 @@ public class Transfer {
         return new TransferCompletedEvent(id);
     }
 
+    // ▶ 処理中の送金を失敗にする場合、呼び手が渡した理由を事実に残す
     public TransferFailedEvent fail(String reason) {
         if (status != TransferStatus.PROCESSING) {
             throw new IllegalStateException("処理中の送金のみ失敗にできます");

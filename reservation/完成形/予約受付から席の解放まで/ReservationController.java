@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+// ▶ HTTP で予約の申込を受け取り、後から予約 ID で進捗を返す
+// ▶ @RestController：Spring MVC が予約の受付・照会を扱い、結果を HTTP の本文に書くクラスにする
 @RestController
+// ▶ @RequestMapping：予約受付と照会に /reservations を共通で使う
 @RequestMapping("/reservations")
 public class ReservationController {
 
@@ -29,9 +32,12 @@ public class ReservationController {
         this.statusQueryService = statusQueryService;
     }
 
+    // ▶ @PostMapping：POST /reservations を新規申込の受付に振り分ける
     @PostMapping
+    // ▶ @ResponseStatus：キューへの受付が済んだことを HTTP 202 で返す
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ReservationAcceptedResponse requestReservation(
+            // ▶ @RequestBody：HTTP の本文を参加者と枠を含む ReservationRequest に変換する
             @RequestBody ReservationRequest request) {
         var reservationId = UUID.randomUUID().toString();
 
@@ -43,9 +49,12 @@ public class ReservationController {
         return new ReservationAcceptedResponse(reservationId);
     }
 
+    // ▶ @GetMapping：予約 ID 付きの GET を予約状態の照会に振り分ける
     @GetMapping("/{reservationId}")
     public ResponseEntity<ReservationStatusResponse> getReservation(
+            // ▶ @PathVariable：URL の reservationId を照会の引数に渡す
             @PathVariable String reservationId) {
+        // ▶ 状態は投影から引く。まだ行がなければ HTTP 404 を返す
         return statusQueryService.findById(reservationId)
             .map(ResponseEntity::ok)
             .orElseGet(() -> ResponseEntity.notFound().build());

@@ -2,6 +2,7 @@ package org.example.cqrsesbooksamples.chapter03._66;
 
 import java.math.BigDecimal;
 
+// ▶ 同じ月の注文件数と合計金額を保持し、投影が成立イベントで加算する
 public class OrderSummary {
     private final String month;
     private int orderCount;

@@ -22,35 +22,45 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * トラッキングトークンとセグメントの転記リストを実際に動かして検証する。
  */
+// ▶ @SpringBootTest：Spring Boot のテスト環境を起動し、H2 と2分割の pooled プロセッサを使う
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:chapter02_63;DB_CLOSE_DELAY=-1",
         "axon.eventhandling.processors.user-projection.mode=pooled",
         "axon.eventhandling.processors.user-projection.initial-segment-count=2",
         "axon.eventhandling.processors.user-projection.thread-count=2"
 })
+// ▶ 登録イベントを流す側と、処理位置を読む側を一つのテストにそろえる
 class TokenEntryAndSegmentIntegrationTest {
+    // ▶ @Autowired：Spring が登録イベントを発行する EventGateway をこのフィールドに渡す
     @Autowired
     private EventGateway eventGateway;
 
+    // ▶ @Autowired：Spring がプロセッサを探すための Axon の設定を渡す
     @Autowired
     private EventProcessingConfiguration config;
 
+    // ▶ @Autowired：Spring が処理済みのユーザ ID を記録する投影を渡す
     @Autowired
     private UserProjection projection;
 
+    // ▶ @Autowired：Spring がトークン表を SQL で読む JdbcTemplate を渡す
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // ▶ @Autowired：Spring がテスト用トークンストアの JPA 接続を提供する部品を渡す
     @Autowired
     private EntityManagerProvider entityManagerProvider;
 
+    // ▶ @Autowired：Spring がトークンを読み書きする Serializer を渡す
     @Autowired
     private Serializer serializer;
 
+    // ▶ @Autowired：Spring が担当取得・解放を確定するトランザクション管理を渡す
     @Autowired
     private PlatformTransactionManager transactionManager;
 
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、2セグメントで10件を処理した後の位置を検査する
     @Test
     void トークンはtoken_entryテーブルにセグメントごとに保存され処理位置を記録する() {
         var processor = config.eventProcessor("user-projection", PooledStreamingEventProcessor.class)
@@ -95,6 +105,7 @@ class TokenEntryAndSegmentIntegrationTest {
     }
 
     // 削除済み（旧 2.70）
+    // ▶ @Test：JUnit がこのメソッドを実行し、セグメント3を引き継げるか検査する
     @Test
     void セグメントは複数インスタンスへ分散しクレーム解放後に別インスタンスへ渡る() {
         String processorName = "distributed-projection";
@@ -103,6 +114,7 @@ class TokenEntryAndSegmentIntegrationTest {
         var instance3 = tokenStore("instance-3");
         var template = new TransactionTemplate(transactionManager);
 
+        // ▶ 4区画を用意し、同じトークン表を使う2つのノードに割り振る
         template.executeWithoutResult(tx -> instance1.initializeTokenSegments(processorName, 4));
         template.executeWithoutResult(tx -> instance1.fetchToken(processorName, 0));
         template.executeWithoutResult(tx -> instance1.fetchToken(processorName, 1));
@@ -116,6 +128,7 @@ class TokenEntryAndSegmentIntegrationTest {
             .extracting(row -> row.get("owner"))
             .containsExactly("instance-1", "instance-1", "instance-2", "instance-2");
 
+        // ▶ 解放してからノード3で取得し、所有者が変わったかを表で確かめる
         template.executeWithoutResult(tx -> instance2.releaseClaim(processorName, 3));
         template.executeWithoutResult(tx -> instance3.fetchToken(processorName, 3));
 
@@ -127,6 +140,7 @@ class TokenEntryAndSegmentIntegrationTest {
             .containsExactly("instance-1", "instance-1", "instance-2", "instance-3");
     }
 
+    // ▶ @Test：JUnit がこのメソッドを実行し、使用中のセグメント0を取得できないことを検査する
     @Test
     void 他のインスタンスがクレーム済みのセグメントはクレームできない() {
         var processor = config.eventProcessor("user-projection", PooledStreamingEventProcessor.class)
@@ -141,6 +155,7 @@ class TokenEntryAndSegmentIntegrationTest {
             .isInstanceOf(UnableToClaimTokenException.class);
     }
 
+    // ▶ 同じ保存先を使う別インスタンスを nodeId で再現する
     private JpaTokenStore tokenStore(String nodeId) {
         return JpaTokenStore.builder()
             .entityManagerProvider(entityManagerProvider)

@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+// ▶ 参照 ID を窓口にし、個人情報をユーザの履歴とは別の表で管理する
+// ▶ @Repository：Spring が個人情報を JDBC で保存・取得する部品を管理する
 @Repository
 public class PersonalInformationStore {
     private final JdbcTemplate jdbcTemplate;
@@ -18,6 +20,7 @@ public class PersonalInformationStore {
         this.encryptionService = encryptionService;
     }
 
+    // ▶ 登録時に暗号化して保存し、集約の履歴に載せる参照 ID を返す
     public String store(PersonalInformation info) {
         var id = UUID.randomUUID().toString();
         var encrypted = encryptionService.encrypt(info);
@@ -34,6 +37,7 @@ public class PersonalInformationStore {
         return id;
     }
 
+    // ▶ 詳細表示や訂正に使う。行がある場合だけ保存した内容を復号する
     public Optional<PersonalInformation> retrieve(String id) {
         var result = jdbcTemplate.query(
             "SELECT email, phone_number, address FROM personal_information WHERE id = ?",
@@ -58,6 +62,7 @@ public class PersonalInformationStore {
         );
     }
 
+    // ▶ 訂正後の個人情報で行を置き換え、呼び出し元が持つ参照 ID は保つ
     public void update(String id, PersonalInformation info) {
         var encrypted = encryptionService.encrypt(info);
 
